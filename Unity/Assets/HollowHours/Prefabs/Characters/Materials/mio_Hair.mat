@@ -1,0 +1,77 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: mio_Hair
+  m_Shader: {fileID: 4800000, guid: 9abe3685aac26684b86ca1aa568189a9, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _ALPHATEST_ON
+  - _MODEL_HAIR
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: 2450
+  stringTagMap:
+    RenderType: TransparentCutout
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: 617bf14b672448045b0bfa93d9908e02, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _BumpMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _DetailNormalMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MaskMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _AlphaClip: 1
+    - _AlphaToMask: 1
+    - _BumpScale: 1
+    - _CavityStrength: 0.6
+    - _Cull: 0
+    - _Cutoff: 0.42
+    - _DetailNormalScale: 0.35
+    - _DetailTiling: 24
+    - _HairExpPrimary: 160
+    - _HairExpSecondary: 28
+    - _HairShiftPrimary: 0.08
+    - _HairShiftSecondary: -0.12
+    - _HairSpecStrength: 0.4
+    - _HairStrandAxis: 0
+    - _Metallic: 1
+    - _Model: 2
+    - _OcclusionStrength: 1
+    - _ScatterWidth: 0.55
+    - _SheenStrength: 0.25
+    - _Smoothness: 1
+    - _SpecularLevel: 0.028
+    - _UseDetail: 0
+    - _UseNormalMap: 0
+    - _WetDarken: 0.25
+    - _WetResponse: 0.6
+    m_Colors:
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _HairSpecColor: {r: 0.78, g: 0.74, b: 0.7, a: 1}
+    - _SSSColor: {r: 0.9, g: 0.31999996, b: 0.17999998, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

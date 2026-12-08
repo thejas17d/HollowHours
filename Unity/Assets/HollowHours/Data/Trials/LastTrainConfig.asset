@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fbf2b7cd9a015a14db7a6ffd964b57e2, type: 3}
+  m_Name: LastTrainConfig
+  m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Trials.LastTrainConfig
+  startDistance: 9000
+  startSpeedKmh: 95
+  runawayStepKmh: 1
+  runawayIntervalSeconds: 15
+  maxSpeedKmh: 125
+  brakeDecel: 1.1
+  wakeSeconds: 20
+  breakerHoldSeconds: 3
+  sparkPeriod: 4
+  sparkBurst: 1
+  sparkWarn: 0.5
+  sparkGrace: 0.3
+  releaseCountdown: 3
+  separationStart: 0.4
+  separationAccel: 0.45
+  lostAtSeparation: 3.5
+  brakeTeamSeconds: 4
+  brakeSoloSeconds: 6
+  brakeHoldWindow: 8
+  bleedOutSeconds: 30
+  reviveHoldSeconds: 4
+  carLength: 20
+  carPitch: 20.5
+  gapFallY: -0.7
+  controlReach: 2.6
+  clearDelay: 4
+  crashFailDelay: 3

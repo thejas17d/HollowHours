@@ -1,0 +1,4 @@
+Noto Sans JP: (c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+Noto Serif JP: (c) 2017-2024 Adobe (http://www.adobe.com/).
+Licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).
+Static instances (wght 400 / 500) generated from the Google Fonts variable fonts by tools/player/make_ui_fonts.py.

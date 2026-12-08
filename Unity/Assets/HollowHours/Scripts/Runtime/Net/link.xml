@@ -1,0 +1,9 @@
+<!-- net: PlayerLink binds the player owner's API by name (reflection); keep it in IL2CPP builds. -->
+<linker>
+  <assembly fullname="Assembly-CSharp">
+    <namespace fullname="HollowHours.Player" preserve="all"/>
+    <namespace fullname="HollowHours.UI" preserve="all"/>
+    <namespace fullname="HollowHours.Character" preserve="all"/>
+    <namespace fullname="HollowHours.Net" preserve="all"/>
+  </assembly>
+</linker>

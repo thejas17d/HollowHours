@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6a3d45ffead298e4c96f113b895fa717, type: 3}
+  m_Name: HHTheme
+  m_EditorClassIdentifier: Assembly-CSharp::HollowHours.UI.UITheme
+  sans: {fileID: 11400000, guid: 06e6cda754be87447adfac09cd7f8d43, type: 2}
+  serif: {fileID: 11400000, guid: 4218028f7c008cc40b69e63598c39e67, type: 2}
+  text: {r: 0.9098039, g: 0.9019608, b: 0.88235295, a: 1}
+  textDim: {r: 0.9098039, g: 0.9019608, b: 0.88235295, a: 0.6117647}
+  accent: {r: 0.78431374, g: 0.15686275, b: 0.22745098, a: 1}
+  panel: {r: 0, g: 0, b: 0, a: 0.55}
+  rule: {r: 0.91, g: 0.9, b: 0.88, a: 0.22}
+  ring: {fileID: 21300000, guid: 4780f5d044e11324fb0bdaa603860020, type: 3}
+  ringBold: {fileID: 21300000, guid: 9f0dfae930eee3b40be76814681f7a3d, type: 3}
+  disc: {fileID: 21300000, guid: 21765d1c2ccd29840bae7eb9a066d506, type: 3}
+  discSoft: {fileID: 21300000, guid: 8f4b1fdb8bf4eb24e93521dab3389e2c, type: 3}
+  glow: {fileID: 21300000, guid: 70f3054bde5b157419ace83ea19ea847, type: 3}
+  pill: {fileID: 21300000, guid: db9a3d12648caf0438e638ff6d714800, type: 3}
+  fadeLeft: {fileID: 21300000, guid: 84ecf7e0a85e86b4da8a522ec2d4ac03, type: 3}
+  vignette: {fileID: 21300000, guid: 74e7f97345e31704993fead413b7fba0, type: 3}
+  tick: {fileID: 21300000, guid: a5b4d7af68ec2d44f9aef6b4c04b1e38, type: 3}
+  iconJump: {fileID: 21300000, guid: f25ab7b71a863db409e7af7abaa4cd3a, type: 3}
+  iconCrouch: {fileID: 21300000, guid: 385e471decaa4924f91c517b1a5e58ad, type: 3}
+  iconStand: {fileID: 21300000, guid: 22cb899aabd7b1d4d95c2b5b37b5cff2, type: 3}
+  iconTPP: {fileID: 21300000, guid: 0d89f88979d36ac49a1b1ad5af9f3946, type: 3}
+  iconFPP: {fileID: 21300000, guid: 5b21b68ada7ba9d40b05d233ada4e1d3, type: 3}
+  iconPause: {fileID: 21300000, guid: d330cc953a1de7e4db6f6758b48fdec0, type: 3}
+  iconAction: {fileID: 21300000, guid: 82660480b3777f6479d30198a3d5d1dd, type: 3}
+  iconHold: {fileID: 21300000, guid: ea09c21903fc3bd4c85de8c8de345d59, type: 3}

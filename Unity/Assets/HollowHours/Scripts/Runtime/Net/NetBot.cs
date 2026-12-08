@@ -1,0 +1,347 @@
+using System.Collections;
+using HollowHours.Core;
+using HollowHours.Game;
+using HollowHours.Trials;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace HollowHours.Net
+{
+    /// <summary>
+    /// Automated test driver (-hh-bot). Added to the LOCAL player only; drives it through the real client paths
+    /// (owner-authoritative movement, IInteractable calls → RPCs), so a headless host + client run exercises
+    /// connect, spawn, down/revive, detach and clear/fail exactly like players would.
+    /// Scenarios (-hh-scenario): full (slot 1 gets downed by sparks, slot 0 revives; both brake together),
+    /// death (slot 1 stays in car 6 and is left behind → Shade + ping; slot 0 finishes solo).
+    /// </summary>
+    public class NetBot : MonoBehaviour
+    {
+        PlayerNetSync _me;
+        PlayerVitals _vit;
+        CharacterController _cc;
+        DevMotor _dev;
+        LastTrainTrial _trial;
+        string _scn;
+        bool _done;
+
+        const float Walk = 3.2f, Sprint = 5.2f;
+
+        IEnumerator Start()
+        {
+            _me = GetComponent<PlayerNetSync>();
+            _vit = GetComponent<PlayerVitals>();
+            _cc = GetComponent<CharacterController>();
+            _dev = GetComponent<DevMotor>();
+            SetupSimulation();
+            _scn = NetLaunchArgs.Scenario;
+            yield return new WaitForSeconds(1f);
+            Log($"start slot={_me.Slot.Value} scenario={_scn} playerApi={_me.Link.UsesPlayerApi}");
+            float wait = 0;
+            while ((_trial = TrialController.Active as LastTrainTrial) == null && wait < 6f) { wait += Time.deltaTime; yield return null; }
+            if (_trial == null) { yield return FreeRoam(); yield break; }
+            StartCoroutine(WatchResult());
+            int players = PlayerNetSync.All.Count;
+            if (players <= 1) yield return SoloRun();
+            else if (_me.Slot.Value == 0) yield return LeadRun();
+            else if (_me.Slot.Value == 1) yield return HelperRun();
+            else yield return Idle();
+        }
+
+        void Log(string m) => NetLog.Event("bot", $"client{(_me != null ? _me.OwnerClientId : 0)} {m}");
+
+        // ================================================================== scripts
+        IEnumerator FreeRoam()
+        {
+            Log("free roam: walking");
+            var target = transform.position + transform.forward * 4f;
+            yield return WalkTo(target, Walk, 0.5f, 6f);
+            Log($"free roam done at {transform.position}");
+            yield return new WaitForSeconds(3f);
+            Quit(0);
+        }
+
+        IEnumerator Idle() { while (!_done) yield return null; }
+
+        IEnumerator SoloRun()
+        {
+            yield return WaitPhase(LastTrainTrial.P.Wake, 3f);
+            yield return GoToControl(TrainControlKind.Breaker);
+            yield return BreakerHold(safe: true);
+            yield return DoUncouple();
+            yield return BrakeRoutine(TrainControlKind.Brake);
+        }
+
+        /// <summary>Slot 0 (host): revive the helper, uncouple both cars, brake in the cab.</summary>
+        IEnumerator LeadRun()
+        {
+            yield return WaitPhase(LastTrainTrial.P.Wake, 3f);
+            // stand near the breaker
+            var brk = _trial.Marker(TrainControlKind.Breaker);
+            yield return WalkTo(Aisle(brk.position) + _trial.Forward * 1.6f, Walk, 0.4f, 30f);
+            var helper = Other();
+            if (_scn == "full")
+            {
+                float t = 0;
+                while ((helper == null || helper.Vitals.State != VitalState.Downed) && t < 40f && _trial.PhaseP < LastTrainTrial.P.Uncouple6)
+                { t += Time.deltaTime; helper = Other(); yield return null; }
+                if (helper != null && helper.Vitals.State == VitalState.Downed)
+                {
+                    yield return new WaitForSeconds(1.5f);
+                    yield return WalkTo(helper.transform.position + _trial.Forward * 0.9f, Walk, 0.3f, 10f);
+                    yield return Revive(helper);
+                }
+            }
+            // wait for power (helper does the breaker); take over if they can't
+            float w = 0;
+            while (!_trial.PowerOn && w < 45f) { w += Time.deltaTime; yield return null; }
+            if (!_trial.PowerOn) { Log("helper didn't restore power; doing it myself"); yield return GoToControl(TrainControlKind.Breaker); yield return BreakerHold(true); }
+            yield return DoUncouple();
+            yield return BrakeRoutine(TrainControlKind.Brake);
+        }
+
+        /// <summary>Slot 1: get downed at the breaker (full), then restore power and take the car-4 brake; or stay in car 6 (death).</summary>
+        IEnumerator HelperRun()
+        {
+            yield return WaitPhase(LastTrainTrial.P.Wake, 2f);
+            yield return GoToControl(TrainControlKind.Breaker);
+            if (_scn == "full")
+            {
+                yield return BreakerHold(safe: false); // gets downed by the sparks
+                float t = 0;
+                while (_vit.State == VitalState.Downed && t < 35f) { t += Time.deltaTime; yield return null; }
+                Log($"after down: state={_vit.State} reviveUsed={_vit.ReviveUsed}");
+                if (!_vit.IsAlive) yield break;
+                yield return new WaitForSeconds(1f);
+                yield return GoToControl(TrainControlKind.Breaker);
+                yield return BreakerHold(safe: true);
+                yield return BrakeRoutine(TrainControlKind.Brake2);
+            }
+            else // death: power, then wait inside car 6 to be left behind
+            {
+                yield return BreakerHold(safe: true);
+                var rel = _trial.Marker(TrainControlKind.Release6);
+                yield return WalkTo(Aisle(rel.position) - _trial.Forward * 6f, Walk, 0.4f, 40f);
+                Log("waiting in car 6 (scenario death)");
+                float t = 0;
+                while (_vit.State != VitalState.Shade && t < 90f) { t += Time.deltaTime; yield return null; }
+                Log($"state={_vit.State} cause='{_vit.Cause}'");
+                if (_vit.State == VitalState.Shade)
+                {
+                    yield return new WaitForSeconds(1f);
+                    ShadeController.Local?.Next();
+                    yield return new WaitForSeconds(1f);
+                    ShadeController.Local?.Ping();
+                    Log($"shade watching '{ShadeController.Local?.TargetName}', ping sent");
+                }
+            }
+        }
+
+        // ================================================================== building blocks
+        IEnumerator DoUncouple()
+        {
+            yield return WaitPhase(LastTrainTrial.P.Uncouple6, 0f, 120f);
+            yield return GoToControl(TrainControlKind.Release6);
+            var rel6 = Find(TrainControlKind.Release6);
+            if (rel6 != null && rel6.CanInteract(gameObject)) { rel6.Interact(gameObject); Log("pulled release 6"); }
+            // sprint into car 5 before the countdown ends
+            yield return WalkTo(_trial.CarPoint(5, 0.25f), Sprint, 0.3f, 6f);
+            Log($"in car 5 at z={transform.position.z:F1}");
+            yield return WaitPhase(LastTrainTrial.P.Uncouple5, 0f, 60f);
+            yield return GoToControl(TrainControlKind.Release5);
+            var rel5 = Find(TrainControlKind.Release5);
+            if (rel5 != null && rel5.CanInteract(gameObject)) { rel5.Interact(gameObject); Log("pulled release 5"); }
+            yield return WalkTo(_trial.CarPoint(4, 0.25f), Sprint, 0.3f, 6f);
+            Log($"in car 4 at z={transform.position.z:F1}");
+        }
+
+        IEnumerator BrakeRoutine(TrainControlKind end)
+        {
+            yield return GoToControl(end);
+            yield return WaitPhase(LastTrainTrial.P.Brake, 0f, 200f);
+            var ctl = Find(end);
+            int tries = 0;
+            while (_trial.PhaseP == LastTrainTrial.P.Brake && _vit.IsAlive && tries < 20)
+            {
+                if (ctl == null || !ctl.CanInteract(gameObject))
+                {
+                    if (_trial.BrakeSolo && end == TrainControlKind.Brake2) { Log("solo brake now: going to the cab"); end = TrainControlKind.Brake; yield return GoToControl(end); ctl = Find(end); continue; }
+                    yield return null; continue;
+                }
+                tries++;
+                Log($"holding brake {end} (try {tries}, solo={_trial.BrakeSolo})");
+                yield return Hold(ctl, ctl.HoldSeconds);
+                yield return new WaitForSeconds(0.3f);
+            }
+            Log($"brake routine ended: phase={_trial.PhaseP}");
+        }
+
+        IEnumerator BreakerHold(bool safe)
+        {
+            var ctl = Find(TrainControlKind.Breaker);
+            if (ctl == null) yield break;
+            yield return WaitPhase(LastTrainTrial.P.Power, 0.5f, 90f);
+            var c = _trial.Config;
+            float t = 0;
+            if (safe)
+            {
+                // start right after a burst ends
+                while (!(_trial.SparkIn(_trial.ServerNow) >= c.sparkPeriod - c.sparkBurst - 0.08f) && t < 10f) { t += Time.deltaTime; yield return null; }
+            }
+            else
+            {
+                while (!(Mathf.Abs(_trial.SparkIn(_trial.ServerNow) - 1.2f) < 0.1f) && t < 10f) { t += Time.deltaTime; yield return null; }
+            }
+            if (_trial.PowerOn || !ctl.CanInteract(gameObject)) yield break;
+            Log($"breaker hold ({(safe ? "between sparks" : "into the sparks")}) sparkIn={_trial.SparkIn(_trial.ServerNow):F2}");
+            yield return Hold(ctl, ctl.HoldSeconds);
+            Log($"breaker hold ended: power={_trial.PowerOn} state={_vit.State}");
+        }
+
+        IEnumerator Hold(IInteractable it, float seconds)
+        {
+            it.OnHold(gameObject, true);
+            float t = 0;
+            while (t < seconds)
+            {
+                if (!it.CanInteract(gameObject)) { it.OnHold(gameObject, false); yield break; }
+                t += Time.deltaTime;
+                yield return null;
+            }
+            it.Interact(gameObject);
+            it.OnHold(gameObject, false);
+        }
+
+        IEnumerator Revive(PlayerNetSync target)
+        {
+            var ri = target.GetComponent<ReviveInteractable>();
+            if (ri == null || !ri.CanInteract(gameObject)) { Log("can't revive"); yield break; }
+            Log($"reviving client{target.OwnerClientId}");
+            yield return Hold(ri, ri.HoldSeconds + 0.05f);
+            yield return new WaitForSeconds(0.5f);
+            Log($"revive done: target state={target.Vitals.State}");
+        }
+
+        IEnumerator GoToControl(TrainControlKind k)
+        {
+            var m = _trial.Marker(k);
+            if (m == null) { Log($"no marker {k}"); yield break; }
+            yield return WalkTo(Aisle(m.position), Walk, 0.35f, 45f);
+        }
+
+        /// <summary>Walk: first to the train's centre line (gangway doors are on it), then along the train, then to the target.
+        /// Uses the trial's measured train axis, so it works whichever way the scene's train faces.</summary>
+        IEnumerator WalkTo(Vector3 target, float speed, float stop, float timeout)
+        {
+            float t = 0, stuckT = 0;
+            Vector3 lastCheck = transform.position;
+            float targetZ = _trial.TrainZ(target);
+            int leg = Mathf.Abs(_trial.TrainZ(transform.position) - targetZ) > 1.5f ? 0 : 2;
+            while (t < timeout)
+            {
+                if (!_vit.IsAlive) break;
+                var p = transform.position;
+                stuckT += Time.deltaTime;
+                if (stuckT >= 1f)
+                {
+                    bool stuck = (p - lastCheck).magnitude < 0.08f;
+                    stuckT = 0; lastCheck = p;
+                    if (stuck) { if (leg >= 2) break; leg++; continue; } // blocked (console, bench): good enough / next leg
+                }
+                Vector3 goal = leg == 0 ? OnLine(_trial.TrainZ(p)) : leg == 1 ? OnLine(targetZ) : target;
+                var d = goal - p; d.y = 0;
+                if (d.magnitude < (leg < 2 ? 0.2f : stop)) { if (leg >= 2) break; leg++; continue; }
+                Move(d.normalized * speed);
+                t += Time.deltaTime;
+                yield return null;
+            }
+            Move(Vector3.zero);
+        }
+
+        Vector3 OnLine(float trainZ) => _trial.CarPoint(1, 0f) + _trial.Forward * trainZ;
+
+        // Player API present: drive the real input path (InputHub.Simulation) so PlayerMotor moves the body like a thumbstick would.
+        object _sim; Component _motor;
+        System.Reflection.FieldInfo _simMove, _simSprint, _hubSim;
+        System.Reflection.PropertyInfo _viewYaw;
+
+        void SetupSimulation()
+        {
+            if (_dev != null || PlayerTypes.Motor == null || PlayerTypes.InputHub == null) return;
+            var simT = Refl.T("HollowHours.Player.SimulatedInput");
+            _hubSim = PlayerTypes.InputHub.GetField("Simulation", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            _motor = GetComponent(PlayerTypes.Motor);
+            if (simT == null || _hubSim == null || _motor == null) return;
+            _sim = System.Activator.CreateInstance(simT);
+            _simMove = simT.GetField("Move"); _simSprint = simT.GetField("Sprint");
+            _viewYaw = PlayerTypes.Motor.GetProperty("ViewYaw");
+            _hubSim.SetValue(null, _sim);
+            Log("driving the player through InputHub.Simulation");
+        }
+
+        void OnDestroy() { if (_hubSim != null && _hubSim.GetValue(null) == _sim) _hubSim.SetValue(null, null); }
+
+        void Move(Vector3 v)
+        {
+            if (_dev != null) { _dev.ScriptedMove = v; return; }
+            if (_sim != null)
+            {
+                Vector2 m = Vector2.zero;
+                if (v.sqrMagnitude > 0.0001f)
+                {
+                    float yaw = _viewYaw != null ? (float)_viewYaw.GetValue(_motor) : 0f;
+                    var local = Quaternion.Inverse(Quaternion.Euler(0f, yaw, 0f)) * v.normalized;
+                    m = new Vector2(local.x, local.z);
+                }
+                _simMove.SetValue(_sim, m);
+                _simSprint.SetValue(_sim, v.magnitude > Walk + 0.1f);
+                return;
+            }
+            if (_cc != null && _cc.enabled && v.sqrMagnitude > 0f)
+            {
+                _cc.Move(v * Time.deltaTime);
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(v), Time.deltaTime * 8f);
+            }
+        }
+
+        /// <summary>A standing spot in front of a wall-mounted control: pulled 0.75 m toward the centre line.</summary>
+        Vector3 Aisle(Vector3 marker)
+        {
+            var line = OnLine(_trial.TrainZ(marker));
+            var off = marker - line; off.y = 0f;
+            var spot = off.magnitude > 0.6f ? marker - off.normalized * 0.75f : marker;
+            spot.y = transform.position.y;
+            return spot;
+        }
+
+        TrainControl Find(TrainControlKind k) { var m = _trial.Marker(k); return m != null ? m.GetComponent<TrainControl>() : null; }
+
+        PlayerNetSync Other()
+        {
+            foreach (var p in PlayerNetSync.All) if (p != null && p != _me) return p;
+            return null;
+        }
+
+        IEnumerator WaitPhase(LastTrainTrial.P p, float extra, float timeout = 60f)
+        {
+            float t = 0;
+            while (_trial.PhaseP < p && t < timeout) { t += Time.deltaTime; yield return null; }
+            if (extra > 0) yield return new WaitForSeconds(extra);
+        }
+
+        IEnumerator WatchResult()
+        {
+            while (_trial != null && !_trial.Finished) yield return null;
+            if (_trial == null) yield break;
+            _done = true;
+            Log($"RESULT {_trial.State} elapsed={TrialController.Clock(_trial.Elapsed)} myState={_vit.State} reviveUsed={_vit.ReviveUsed} grace={Grace.Days}");
+            yield return new WaitForSeconds(NetworkManager.Singleton != null && NetworkManager.Singleton.IsHost ? 8f : 5f);
+            Quit(_trial.State == TrialController.TrialState.Cleared ? 0 : 2);
+        }
+
+        void Quit(int code)
+        {
+            Log($"quitting (code {code})");
+            Application.Quit(code);
+        }
+    }
+}

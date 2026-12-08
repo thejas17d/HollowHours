@@ -27,3 +27,10 @@ __pycache__/
 /logs/
 /Unity/.utmp/
 /Unity/build/
+/.locks/
+/art/character/
+/art/anim/
+# Baked lighting for every scene (one subfolder per scene; regenerate with the builders' bake step)
+/Unity/Assets/HollowHours/Scenes/*/
+/Unity/Assets/HollowHours/Scenes/*.meta
+!/Unity/Assets/HollowHours/Scenes/*.*.meta

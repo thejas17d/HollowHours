@@ -6,10 +6,16 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/HollowHours/Scenes/Title.unity
+    guid: 44489188acf2c07469927996d5549bc9
+  - enabled: 1
     path: Assets/HollowHours/Scenes/CityTest_Alley01.unity
     guid: f15cb3ef8d249c34d9a2f0ee9fd79646
   - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
+    path: Assets/HollowHours/Scenes/LastTrain_Greybox.unity
+    guid: 983f15dbf928f5744adb981f2b904bb1
+  - enabled: 1
+    path: Assets/HollowHours/Scenes/LastTrain.unity
+    guid: bcc12d942579bcf4aa973fdd71628740
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

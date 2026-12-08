@@ -1,0 +1,160 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &5885234151989212662
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3794306976242434926}
+  - component: {fileID: 5351683089574775825}
+  - component: {fileID: 1476466795544198056}
+  - component: {fileID: 4233420551363728258}
+  - component: {fileID: 3128003951704753851}
+  - component: {fileID: 6239419256408970258}
+  m_Layer: 0
+  m_Name: PlayerRoot
+  m_TagString: Player
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3794306976242434926
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5885234151989212662}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!143 &5351683089574775825
+CharacterController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5885234151989212662}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Height: 1.75
+  m_Radius: 0.3
+  m_SlopeLimit: 46
+  m_StepOffset: 0.35
+  m_SkinWidth: 0.04
+  m_MinMoveDistance: 0
+  m_Center: {x: 0, y: 0.875, z: 0}
+--- !u!114 &1476466795544198056
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5885234151989212662}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bd5a7ee091891a24aa58daf70cd55316, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Player.PlayerMotor
+  walkSpeed: 1.4
+  runSpeed: 3.2
+  sprintSpeed: 5.2
+  crouchSpeed: 1.2
+  crawlSpeed: 0.6
+  walkStickPoint: 0.55
+  groundAccel: 13
+  groundDecel: 16
+  sprintAccel: 7.5
+  reverseDecel: 22
+  airAccel: 3.5
+  gravity: -18
+  jumpHeight: 0.62
+  maxFallSpeed: -32
+  coyoteTime: 0.12
+  jumpBuffer: 0.16
+  inheritPlatformVelocity: 1
+  standHeight: 1.75
+  crouchHeight: 1.15
+  downedHeight: 0.62
+  radius: 0.3
+  heightLerpSpeed: 5.5
+  groundSnapDistance: 0.45
+  groundMask:
+    serializedVersion: 2
+    m_Bits: 4294967291
+  turnSmoothTime: 0.085
+  maxTurnSpeed: 900
+  strideWalk: 0.68
+  strideRun: 1.05
+  strideSprint: 1.45
+  strideCrouch: 0.55
+  strideCrawl: 0.5
+--- !u!114 &4233420551363728258
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5885234151989212662}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bd1ca430e44da30439a34361af58a94d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Player.PlayerAnimatorDriver
+  velocitySmoothing: 0.06
+  turnSmoothing: 0.15
+  airborneGrace: 0.1
+--- !u!114 &3128003951704753851
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5885234151989212662}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 05844fb3be7d05548933cd413afb4eea, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Player.Interactor
+  reach: 1.8
+  holdReach: 2.3
+  fppMaxAngle: 38
+  tppMaxAngle: 80
+  sceneScanInterval: 1
+  occlusionMask:
+    serializedVersion: 2
+    m_Bits: 4294967291
+  tapBusySeconds: 0.45
+--- !u!114 &6239419256408970258
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5885234151989212662}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: de81886df440f4d49b0ae12328271d2c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Player.PlayerAvatar
+  placeholderPrefab: {fileID: 3744421828527296999, guid: dd22f60ea6f430043bcc970d97f16612, type: 3}
+  catalog: {fileID: 0}
+  defaultSurvivor: 0
+  spawnDefaultOnStart: 1

@@ -131,6 +131,12 @@ def fit_font(fnt_fn, text, maxw, maxh, d):
         s = int(s * 0.92)
     return fnt_fn(8)
 
+def lit_emis(im, bg):
+    """Lightbox emission. Real backlit acrylic with a white/pale face reads far brighter than a coloured one,
+    so pale faces are scaled down (they otherwise clip to a flat white sheet after bloom + tonemapping)."""
+    k = 0.55 if sum(bg) > 600 else (0.8 if sum(bg) > 300 else 0.95)
+    return Image.fromarray((np.asarray(im, np.float32) * k).astype(np.uint8))
+
 # --------------------------------------------------------------- vertical lightbox signs
 VSIGNS = [
     ("スナック夜光", (250, 245, 230), (150, 20, 60), GOTHIC, True),
@@ -152,7 +158,7 @@ for i, (txt, bg, fg, fn, lit) in enumerate(VSIGNS):
     d = ImageDraw.Draw(im)
     d.rectangle([6, 6, w - 7, h - 7], outline=fg, width=6)
     vertical(d, (18, 24, w - 18, h - 24), txt, fn, fg)
-    em = im.copy() if lit else Image.new("RGB", (w, h))
+    em = lit_emis(im, bg) if lit else Image.new("RGB", (w, h))
     put(f"vsign_{i:02d}", "vsign", grime(im, 0.25, i), em)
 
 # --------------------------------------------------------------- horizontal fascia signs
@@ -177,7 +183,7 @@ for i, (txt, bg, fg, fn, lit) in enumerate(HSIGNS):
     d.rectangle([5, 5, w - 6, h - 6], outline=tuple(int(c * 0.6) for c in fg), width=5)
     f = fit_font(fn, txt, w - 80, h - 60, d)
     text_center(d, (0, 0, w, h), txt, f, fg)
-    em = im.copy() if lit else Image.new("RGB", (w, h))
+    em = lit_emis(im, bg) if lit else Image.new("RGB", (w, h))
     put(f"hsign_{i:02d}", "hsign", grime(im, 0.3, 100 + i), em)
 
 # --------------------------------------------------------------- neon (text glows, bg dark)
@@ -361,3 +367,200 @@ def puddles(seed=9, px=1024):
 
 puddles()
 print("puddles written")
+
+# =============================================================== surface maps for the HollowHours/WetLit shader
+# (all procedural, tileable; see docs/SHADERS.md)
+
+def tile_noise(px, freq, seed, octaves=4, persistence=0.5, fy=None):
+    """Tileable value noise in [0,1]. fy = vertical frequency (defaults to freq) for anisotropic noise."""
+    r = np.random.default_rng(seed)
+    out = np.zeros((px, px), np.float32)
+    amp, tot = 1.0, 0.0
+    for o in range(octaves):
+        fx_, fy_ = freq * 2 ** o, (fy or freq) * 2 ** o
+        g = r.random((fy_, fx_)).astype(np.float32)
+        big = Image.fromarray(np.tile(g, (3, 3)), "F").resize((px * 3, px * 3), Image.BICUBIC)
+        out += amp * np.asarray(big, np.float32)[px:2 * px, px:2 * px]
+        tot += amp
+        amp *= persistence
+    out /= tot
+    return (out - out.min()) / (out.max() - out.min() + 1e-6)
+
+def surface_maps(px=512):
+    """hh_surface.png  R cloudy grime, G vertical streaks, B puddle field, A fine speckle (edge-wear threshold)."""
+    cloudy = tile_noise(px, 4, 11, 5, 0.55)
+    streak_cols = tile_noise(px, 48, 12, 2, 0.5, fy=2)       # long vertical streaks
+    streak_cols = np.clip((streak_cols - 0.45) / 0.55, 0, 1) ** 1.6
+    vert = tile_noise(px, 3, 13, 2, 0.5, fy=2)
+    streaks = np.clip(streak_cols * (0.35 + 0.9 * vert), 0, 1)
+    puddle = tile_noise(px, 3, 14, 4, 0.5)
+    speck = tile_noise(px, 24, 15, 3, 0.6)
+    rgba = np.stack([cloudy, streaks, puddle, speck], -1)
+    Image.fromarray((rgba * 255).astype(np.uint8), "RGBA").save(os.path.join(OUT, "hh_surface.png"))
+
+def ripple_map(px=256, n=70, seed=21):
+    """Rain ripple map (after Lagarde, 'Water drop 2b'): R ring falloff (1 centre -> 0 rim), GB direction*0.5+0.5, A time offset."""
+    r = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:px, 0:px].astype(np.float32)
+    R = np.zeros((px, px), np.float32); G = np.full((px, px), 0.5, np.float32); B = G.copy(); A = np.zeros((px, px), np.float32)
+    for _ in range(n):
+        cx, cy = r.random() * px, r.random() * px
+        rad = r.uniform(9, 20)
+        t = r.random()
+        dx = (xx - cx + px / 2) % px - px / 2
+        dy = (yy - cy + px / 2) % px - px / 2
+        d = np.sqrt(dx * dx + dy * dy)
+        v = np.clip(1 - d / rad, 0, 1)
+        m = v > R
+        R = np.where(m, v, R)
+        dl = np.maximum(d, 1e-3)
+        G = np.where(m, dx / dl * 0.5 + 0.5, G)
+        B = np.where(m, dy / dl * 0.5 + 0.5, B)
+        A = np.where(m, t, A)
+    rgba = np.stack([R, G, B, A], -1)
+    Image.fromarray((rgba * 255).astype(np.uint8), "RGBA").save(os.path.join(OUT, "hh_ripple.png"))
+
+def decal_atlas(px=1024, cells=4, seed=31):
+    """Multiply decals (white = no change). 4x4 cells; names in decals_atlas.json (rect u0,v0,u1,v1, v from bottom)."""
+    r = np.random.default_rng(seed)
+    c = px // cells
+    img = np.ones((px, px, 3), np.float32)
+    meta = {}
+    yy, xx = np.mgrid[0:c, 0:c].astype(np.float32) / c
+
+    def streaks(color, density, width=0.8, length=(0.3, 1.0), top_band=0.08, s=0):
+        rr = np.random.default_rng(seed + s)
+        cols = np.zeros(c, np.float32)
+        lens = np.zeros(c, np.float32)
+        x0 = int(c * (1 - width) / 2); x1 = c - x0
+        for x in range(x0, x1):
+            if rr.random() < density:
+                cols[x] = rr.uniform(0.25, 1.0)
+                lens[x] = rr.uniform(*length)
+        cols = np.convolve(cols, np.array([0.25, 0.5, 0.25]), "same")
+        lens = np.maximum(np.convolve(lens, np.array([0.3, 0.4, 0.3]), "same"), 0.05)
+        fall = np.clip(1 - yy / lens[None, :], 0, 1) ** 1.3
+        a = cols[None, :] * fall
+        a += top_band * np.exp(-yy / 0.06) * ((xx > (1 - width) / 2) & (xx < 1 - (1 - width) / 2))
+        edge = np.clip(np.minimum(xx, 1 - xx) / 0.08, 0, 1)
+        a = np.clip(a * edge, 0, 1)
+        return 1 - a[..., None] * (1 - np.array(color, np.float32))[None, None, :]
+
+    def blotch(color, s, thresh=0.5, soft=0.15):
+        n = tile_noise(c, 4, seed + 100 + s, 4, 0.5)
+        rad = np.sqrt((xx - 0.5) ** 2 + (yy - 0.5) ** 2) * 2
+        v = n * 0.7 + (1 - rad) * 0.6
+        a = np.clip((v - thresh) / soft, 0, 1) * (rad < 1)
+        return 1 - a[..., None] * (1 - np.array(color, np.float32))[None, None, :]
+
+    def band(color, s):
+        n = tile_noise(c, 8, seed + 200 + s, 3, 0.5)
+        h = 0.35 + 0.35 * n[0:1, :]           # tileable horizontally (edge height per column)
+        a = np.clip((yy - (1 - h)) / 0.25, 0, 1)            # dark at the bottom (wall base), ragged top edge
+        a = np.clip(a * (0.6 + 0.5 * tile_noise(c, 16, seed + 300 + s, 3, 0.5)), 0, 1)
+        return 1 - a[..., None] * (1 - np.array(color, np.float32))[None, None, :]
+
+    def soot(color, s):
+        n = tile_noise(c, 6, seed + 400 + s, 4, 0.5)
+        cx = 0.5 + (n[:, 0:1] - 0.5) * 0.15
+        wdt = 0.12 + 0.35 * (1 - yy)
+        a = np.clip(1 - np.abs(xx - cx) / wdt, 0, 1) * np.clip(yy * 1.6, 0, 1) * (0.5 + 0.6 * n)
+        a = np.clip(a, 0, 1) * np.clip((1 - yy) * 6, 0, 1)
+        return 1 - a[..., None] * (1 - np.array(color, np.float32))[None, None, :]
+
+    def ring(color, s):
+        n = tile_noise(c, 6, seed + 500 + s, 3, 0.5)
+        rad = np.sqrt((xx - 0.5) ** 2 + (yy - 0.5) ** 2) * 2 + (n - 0.5) * 0.35
+        a = sum(np.exp(-((rad - k) / 0.03) ** 2) * w_ for k, w_ in ((0.85, 0.7), (0.6, 0.45), (0.35, 0.3))) + (rad < 0.85) * 0.18
+        a = np.clip(a, 0, 1) * (rad < 1.05)
+        return 1 - a[..., None] * (1 - np.array(color, np.float32))[None, None, :]
+
+    DIRT = (0.42, 0.38, 0.33); RUST = (0.6, 0.33, 0.16); OIL = (0.45, 0.44, 0.43); GREEN = (0.4, 0.45, 0.32); SOOT = (0.25, 0.24, 0.24)
+    tiles = [
+        ("streak_00", streaks(DIRT, 0.35, 0.85, (0.3, 1.0), 0.15, 1)),
+        ("streak_01", streaks(DIRT, 0.22, 0.7, (0.5, 1.0), 0.1, 2)),
+        ("streak_02", streaks(DIRT, 0.5, 0.9, (0.15, 0.6), 0.25, 3)),
+        ("streak_03", streaks((0.5, 0.47, 0.42), 0.3, 0.95, (0.4, 1.0), 0.05, 4)),
+        ("rust_00", streaks(RUST, 0.45, 0.5, (0.3, 1.0), 0.3, 5)),
+        ("rust_01", streaks(RUST, 0.3, 0.35, (0.5, 1.0), 0.4, 6)),
+        ("stain_00", blotch(OIL, 1, 0.55, 0.2)),
+        ("stain_01", blotch(DIRT, 2, 0.5, 0.25)),
+        ("base_00", band(DIRT, 1)),
+        ("tide_00", ring((0.55, 0.52, 0.47), 1)),
+        ("soot_00", soot(SOOT, 1)),
+        ("moss_00", blotch(GREEN, 3, 0.52, 0.2)),
+        ("streak_04", streaks((0.35, 0.33, 0.3), 0.6, 0.6, (0.2, 0.7), 0.3, 7)),
+        ("stain_02", blotch((0.3, 0.29, 0.28), 4, 0.6, 0.12)),
+        ("rust_02", blotch(RUST, 5, 0.5, 0.25)),
+        ("base_01", band((0.5, 0.48, 0.44), 2)),
+    ]
+    for i, (name, t) in enumerate(tiles):
+        cx_, cy_ = (i % cells) * c, (i // cells) * c
+        # 2 px white gutter so mips/bilinear never bleed between cells
+        t = t.copy(); t[:2] = 1; t[-2:] = 1; t[:, :2] = 1; t[:, -2:] = 1
+        img[cy_:cy_ + c, cx_:cx_ + c] = t
+        meta[name] = {"rect": [cx_ / px, 1 - (cy_ + c) / px, (cx_ + c) / px, 1 - cy_ / px]}
+    Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8), "RGB").save(os.path.join(OUT, "decals_diff.png"))
+    with open(os.path.join(OUT, "decals_atlas.json"), "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=1)
+
+def frost_glass(w=512, h=512, seed=41):
+    """Izakaya frosted glass: warm diffuse glow with blurred interior silhouettes (shelves, a lamp, a figure-free counter).
+    diff = what the glass looks like lit from the street; emis = light coming through it."""
+    r = random.Random(seed)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    u, v = xx / w, yy / h
+    glow = 0.55 + 0.45 * np.exp(-((v - 0.32) / 0.38) ** 2)                 # brighter around lamp height
+    glow *= 0.75 + 0.25 * np.cos((u * 4.0 % 1.0 - 0.5) * np.pi) ** 2         # two pendant lamps per repeat
+    sil = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(sil)
+    for k in range(3):                                                       # shelves / bottles
+        y0 = int(h * (0.2 + 0.11 * k))
+        d.rectangle([0, y0, w, y0 + 6], fill=150)
+        x = 0
+        while x < w:
+            bw = r.randint(10, 22); bh = r.randint(25, 55)
+            if r.random() < 0.7:
+                d.rectangle([x, y0 - bh, x + bw, y0], fill=r.randint(70, 140))
+            x += bw + r.randint(4, 20)
+    d.rectangle([0, int(h * 0.62), w, int(h * 0.68)], fill=170)              # counter top
+    d.rectangle([0, int(h * 0.68), w, h], fill=110)                           # counter body
+    for k in range(5):                                                        # stools
+        x = int(w * (0.1 + 0.2 * k))
+        d.rectangle([x, int(h * 0.74), x + 26, int(h * 0.76)], fill=180)
+        d.rectangle([x + 10, int(h * 0.76), x + 16, h], fill=180)
+    sil = np.asarray(sil.filter(ImageFilter.GaussianBlur(9)), np.float32) / 255
+    n = tile_noise(w, 32, seed, 2, 0.5)[:h, :w]
+    lum = np.clip(glow * (1 - 0.55 * sil) * (0.92 + 0.08 * n), 0, 1)
+    lum *= np.clip(1.0 - (v - 0.85) * 2.5, 0.45, 1)                           # floor darker
+    warm = np.array([1.0, 0.62, 0.3], np.float32)
+    emis = lum[..., None] * warm[None, None, :]
+    diff = 0.18 + 0.12 * lum[..., None] * np.array([1.0, 0.85, 0.65])[None, None, :]
+    Image.fromarray((np.clip(emis, 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "frost_emis.png"))
+    Image.fromarray((np.clip(diff, 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "frost_diff.png"))
+
+def palette(cell=8, n=16):
+    """Plain-colour materials (\"pal\": true in materials.json) packed into one 128x128 texture pair so all
+    props share ONE material (SRP-batcher / static-batching friendly). mask: R metal, G AO(1), B porosity, A smoothness."""
+    mats = json.load(open(os.path.join(ROOT, "tools", "materials.json"), encoding="utf-8"))
+    names = sorted(k for k, v in mats.items() if not k.startswith("_") and v.get("pal"))
+    assert len(names) <= n * n, "palette full"
+    px = cell * n
+    dif = np.zeros((px, px, 3), np.uint8); msk = np.zeros((px, px, 4), np.uint8)
+    meta = {}
+    for i, name in enumerate(names):
+        d = mats[name]
+        cx, cy = (i % n) * cell, (i // n) * cell
+        c = d.get("color", [0.5, 0.5, 0.5])
+        dif[cy:cy + cell, cx:cx + cell] = [int(round(min(1, max(0, x)) * 255)) for x in c[:3]]
+        msk[cy:cy + cell, cx:cx + cell] = [int(d.get("metal", 0) * 255), 255, int(d.get("porosity", 0.5) * 255),
+                                           int((1 - d.get("rough", 0.5)) * 255)]
+        meta[name] = [(cx + cell / 2) / px, 1 - (cy + cell / 2) / px]
+    Image.fromarray(dif, "RGB").save(os.path.join(OUT, "palette_diff.png"))
+    Image.fromarray(msk, "RGBA").save(os.path.join(OUT, "palette_mask.png"))
+    with open(os.path.join(OUT, "palette.json"), "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=1)
+    return len(names)
+
+surface_maps(); ripple_map(); decal_atlas(); frost_glass()
+print("surface maps, ripples, decals, frost written; palette entries:", palette())
