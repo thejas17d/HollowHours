@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hollow Hours City Test</title>
+<meta name="claude:search" content="A screenshot gallery of a rainy night-time back alley rendered in a game engine, with red paper lanterns, Japanese shop signs, vending machines and neon reflected in wet pavement. Viewers flip through four camera views with arrows or swipes and read notes on what works and what still needs fixing. It resembles a game art review board or a level-art progress sheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet, night-time, a director's review of a level-art test
+   IDEA: a contact sheet / art review board for one rainy alley
+   PICTURE: the screenshots themselves, large, in a swipeable strip
+   COLOUR and TYPE: wet asphalt black, lantern red accent, paper white text; Zen Kaku Gothic New
+   LAYOUT: modest title, big gallery, thumbnails, then two-column notes */
+:root{color-scheme:dark;--bg:#0b0c10;--panel:#14161c;--ink:#ece8e1;--dim:#9a978f;--red:#e8452f;--line:#262932}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.4vw,48px);line-height:1.05;margin:0 0 8px;text-wrap:balance;font-weight:700}
+.sub{color:var(--dim);margin:0;max-width:68ch}
+.lantern{display:inline-block;width:12px;height:16px;border-radius:6px/8px;background:var(--red);box-shadow:0 0 14px var(--red);margin-right:10px;vertical-align:2px}
+.strip{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px;margin-top:24px;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+figure{flex:0 0 100%;scroll-snap-align:center;margin:0}
+figure img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;border-radius:6px;background:#000}
+figcaption{display:flex;justify-content:space-between;gap:12px;color:var(--dim);margin-top:10px;font-size:15px}
+figcaption b{color:var(--ink);font-weight:700}
+.ctrl{display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap}
+button{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 18px;cursor:pointer}
+button:hover{border-color:var(--red)}
+button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.thumbs{display:flex;gap:8px;margin-left:auto}
+.thumbs button{padding:0;width:84px;height:48px;overflow:hidden;opacity:.55}
+.thumbs button[aria-current=true]{opacity:1;border-color:var(--red)}
+.thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+.notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,3vw,40px)}
+h2{font-size:22px;margin:0 0 12px}
+ul{margin:0;padding-left:1.1em}
+li{margin:0 0 8px}
+.note{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:20px 22px}
+.meta{color:var(--dim);font-size:14px;margin-top:24px}
+@media(max-width:700px){.notes{grid-template-columns:minmax(0,1fr)}.thumbs{margin-left:0;width:100%}.thumbs button{flex:1;width:auto}}
+@media(prefers-reduced-motion:reduce){.strip{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="band wrap">
+  <h1><span class="lantern" aria-hidden="true"></span>City Test: Alley 01, rendered in Unity</h1>
+  <p class="sub">The rainy Tokyo back alley with full-quality baked lighting, rain and post-processing. This is how it looks on the phone build. All shop names are fictional.</p>
+</header>
+<main class="band wrap" style="padding-top:0">
+  <div class="strip" id="strip"></div>
+  <div class="ctrl">
+    <button id="prev" aria-label="Previous view">&larr; Prev</button>
+    <button id="next" aria-label="Next view">Next &rarr;</button>
+    <div class="thumbs" id="thumbs"></div>
+  </div>
+</main>
+<section class="band wrap notes" style="padding-top:8px">
+  <div class="note">
+    <h2>What's working</h2>
+    <ul>
+      <li>It reads as Tokyo at night: lanterns, Japanese signage, festival lantern strings, shutters, vending machines, overhead wires and rain.</li>
+      <li>Puddles reflect the neon. That effect sells "wet street" more than anything else.</li>
+      <li>Moody lighting: pools of light, dark gaps between shops, glowing signs.</li>
+    </ul>
+  </div>
+  <div class="note">
+    <h2>Still to improve</h2>
+    <ul>
+      <li>Buildings are too boxy and clean. They need pipes, ledges, stains and peeling paint.</li>
+      <li>The izakaya windows still glow too white.</li>
+      <li>Props (trash bags, crates, bikes) are simple shapes.</li>
+      <li>There's no grime layer: no streaks or dirt where walls meet the ground.</li>
+    </ul>
+  </div>
+  <p class="meta">Unity 6000.6 · URP · baked lighting (10 texels/m, 23-minute bake) · 207 lights · ~98k triangles · next step: APK on the Pixel 10a.</p>
+</section>
+<script>
+{
+const shots=[
+  {f:"start.jpg",t:"Down the alley",d:"Lanterns, vending machine, signs, wet asphalt"},
+  {f:"reverse.jpg",t:"Looking back",d:"Neon reflected in a puddle"},
+  {f:"lookup.jpg",t:"Looking up",d:"Vertical signs, wires and rain against the sky"},
+  {f:"mid.jpg",t:"Mid-alley, in the dark",d:"Signs mirrored in the wet street"}
+];
+const strip=document.getElementById('strip'),thumbs=document.getElementById('thumbs');
+strip.innerHTML=shots.map((s,i)=>`<figure id="v${i}"><img src="${s.f}" alt="${s.t}: ${s.d}" loading="${i?'lazy':'eager'}"><figcaption><b>${s.t}</b><span>${s.d}</span></figcaption></figure>`).join('');
+thumbs.innerHTML=shots.map((s,i)=>`<button data-i="${i}" aria-label="Show ${s.t}"><img src="${s.f}" alt=""></button>`).join('');
+let cur=0;
+const go=i=>{cur=(i+shots.length)%shots.length;document.getElementById('v'+cur).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'nearest',inline:'center'});mark()};
+const mark=()=>thumbs.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-current',i===cur));
+const io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting&&e.intersectionRatio>.6){cur=+e.target.id.slice(1);mark()}},{root:strip,threshold:[.6]});
+strip.querySelectorAll('figure').forEach(f=>io.observe(f));
+document.getElementById('prev').addEventListener('click',()=>go(cur-1));
+document.getElementById('next').addEventListener('click',()=>go(cur+1));
+thumbs.addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(+b.dataset.i)});
+document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')go(cur-1);if(e.key==='ArrowRight')go(cur+1)});
+mark();
+}
+</script>
+</body>
+</html>

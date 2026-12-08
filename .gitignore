@@ -1,0 +1,29 @@
+# Unity
+/Unity/[Ll]ibrary/
+/Unity/[Tt]emp/
+/Unity/[Oo]bj/
+/Unity/[Ll]ogs/
+/Unity/[Uu]ser[Ss]ettings/
+/Unity/*.csproj
+/Unity/*.sln
+/Unity/.vs/
+/Builds/
+# Large binary art stays local (regenerable or re-downloadable via tools/)
+/art/textures/
+/art/hdri/
+/art/fonts/
+/art/generated/
+/art/export/
+/art/renders/
+/Unity/Assets/HollowHours/Art/
+/Unity/Assets/HollowHours/Art.meta
+*.blend1
+__pycache__/
+# Baked lighting (regenerate with Hollow Hours > 4. Bake Lighting)
+/Unity/Assets/HollowHours/Scenes/CityTest_Alley01/
+/Unity/Assets/HollowHours/Scenes/CityTest_Alley01.meta
+/Unity/.vscode/
+/Unity/*.slnx
+/logs/
+/Unity/.utmp/
+/Unity/build/
