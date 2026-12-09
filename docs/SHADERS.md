@@ -9,6 +9,7 @@ materials batches well. They build for Android on Vulkan and GLES3.
 | `HollowHours/WetLit` | `HHWetLit.shader` + `HHWetInput.hlsl` | Every opaque surface in a rainy scene (PBR + rain + grime) |
 | `HollowHours/DecalMultiply` | `HHDecalMultiply.shader` | Grime decal quads: rain streaks under sills, rust runs, stains, soot, moss |
 | `HollowHours/LightCone` | `HHLightCone.shader` | Fake volumetric beams under lamps (additive, no depth texture) |
+| `HollowHours/WetReflection` | `HHWetReflection.shader` | Streaks of light reflected in the wet street that turn to face the viewer (mobile stand-in for SSR) |
 
 ## HollowHours/WetLit
 
@@ -44,6 +45,7 @@ GI, directional lightmaps and reflection probes all see the wet, rippled normal 
 | `_MaskMap` (keyword `_MASKMAP`) | **R** metallic, **G** AO, **B** porosity (0..1, how much the surface darkens when wet), **A** DRY smoothness. When a mask is present, set `_Metallic` = 1, `_Smoothness` = 1 and `_Porosity` = 1. These then act as multipliers. |
 | `_BumpMap` (keyword `_NORMALMAP`), `_BumpScale` | Tangent-space normal map |
 | `_EmissionMap`, `_EmissionColor` (keyword `_EMISSION`) | HDR emission |
+| `_EmissionGIScale` | Extra multiplier on emission in the Meta pass only. Signs and frosted glass can then light the bake harder than they glow on screen (signs 2.2, izakaya glass 2.0, lit windows 1.5) |
 | `_Wetness` | Maximum wetness of a fully rain-exposed surface (0..1). Streets 1, walls 0.5–0.6, sheltered glass 0.3 |
 | `_Porosity` | Darkening when wet. Multiplied with mask B |
 | `_WetSmoothness` | Smoothness that wet areas reach (0.86) |
@@ -115,6 +117,18 @@ ripples and drips are skipped. No depth or opaque texture is needed.
 - Fades to black in fog and with `_HH_Dryness` (fewer drops in the beam).
 - Cost: one texture sample per pixel. It overdraws only where the cones are, so keep cones slim. They are
   disabled on Low by `AtmosphereQuality`.
+
+## HollowHours/WetReflection
+- CityTestBuilder makes one quad per bright point or spot light in the alley, all in one mesh (`WetReflections`,
+  one draw call). The four vertices of a quad sit at the light's foot. UV0 holds the corner, UV1 holds
+  (half width, light height), and the vertex colour is the light colour × strength.
+- The vertex shader puts the streak at the mirror point between the light and the camera and stretches it
+  toward the camera. Like a real reflection on wet asphalt, it always points at the viewer.
+- Fragment: a soft profile, broken up by the shared puddle field and speckle. It is brighter in puddles
+  (`_PuddleBoost`), fades with distance (`_FadeStart`/`_FadeEnd`), fog and `_HH_Dryness`.
+- Limits: the streak is not occluded by props standing between the light and the street. It assumes a flat
+  street (the light's foot height). The renderer must not be static-batched, because its vertices move in the
+  shader; the builder sets large mesh bounds.
 
 ## Atmosphere (scene side, CityTestBuilder)
 `RainFX` root with `HollowHours.Rendering.AtmosphereQuality`. Particle rates scale 100 / 70 / 45 % for

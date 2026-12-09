@@ -50,15 +50,17 @@ Material:
     - _BumpScale: 1
     - _CavityStrength: 0.6
     - _Cull: 0
-    - _Cutoff: 0.42
+    - _Cutoff: 0.3
     - _DetailNormalScale: 0.35
     - _DetailTiling: 24
-    - _HairExpPrimary: 160
-    - _HairExpSecondary: 28
+    - _EyeGlint: 0
+    - _FlushStrength: 0.6
+    - _HairExpPrimary: 90
+    - _HairExpSecondary: 18
     - _HairShiftPrimary: 0.08
     - _HairShiftSecondary: -0.12
-    - _HairSpecStrength: 0.4
-    - _HairStrandAxis: 0
+    - _HairSpecStrength: 0.22
+    - _HairStrandAxis: 2
     - _Metallic: 1
     - _Model: 2
     - _OcclusionStrength: 1
@@ -72,6 +74,7 @@ Material:
     - _WetResponse: 0.6
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _FlushColor: {r: 0.86, g: 0.41999996, b: 0.37999994, a: 1}
     - _HairSpecColor: {r: 0.78, g: 0.74, b: 0.7, a: 1}
     - _SSSColor: {r: 0.9, g: 0.31999996, b: 0.17999998, a: 1}
   m_BuildTextureStacks: []

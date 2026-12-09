@@ -123,7 +123,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f690568f68749174781d3a12f29eb791, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Net.SystemsRoot
-  catalog: {fileID: 0}
+  catalog: {fileID: 11400000, guid: 5651bc432ce0cf04e9c42c846463640d, type: 2}
   fontSans: {fileID: 11400000, guid: 06e6cda754be87447adfac09cd7f8d43, type: 2}
   fontSerif: {fileID: 11400000, guid: 4218028f7c008cc40b69e63598c39e67, type: 2}
   playerNetPrefab: {fileID: 4798617957642197223, guid: 9ea76f7b07e49604b9b42a4a12381044, type: 3}

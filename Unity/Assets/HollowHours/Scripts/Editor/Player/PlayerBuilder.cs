@@ -143,6 +143,7 @@ namespace HollowHours.EditorTools
             root.AddComponent<Interactor>();
             var av = root.AddComponent<PlayerAvatar>();
             av.placeholderPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlaceholderPath);
+            av.catalog = AssetDatabase.LoadAssetAtPath<HollowHours.Character.SurvivorCatalog>(HollowHours.Character.SurvivorCatalog.AssetPath);
             PrefabUtility.SaveAsPrefabAsset(root, PlayerRootPath);
             Object.DestroyImmediate(root);
         }
@@ -237,7 +238,7 @@ namespace HollowHours.EditorTools
             return l;
         }
 
-        static void BuildTestScene()
+        public static void BuildTestScene()
         {
             var grid = GridTexture();
             var floorM = Lit("M_DevFloor", new Color(0.55f, 0.56f, 0.6f), 0.55f, 0f, null, grid, new Vector2(20, 20));
@@ -294,6 +295,9 @@ namespace HollowHours.EditorTools
             var tt = new GameObject("Turntable").transform; tt.position = new Vector3(10f, 0f, 14f);
             var disk = GameObject.CreatePrimitive(PrimitiveType.Cylinder); disk.name = "Disk";
             disk.transform.SetParent(tt, false); disk.transform.localPosition = new Vector3(0, 0.05f, 0); disk.transform.localScale = new Vector3(6f, 0.05f, 6f);
+            // the primitive's CapsuleCollider turns into a 3 m sphere at this scale: use the mesh instead
+            Object.DestroyImmediate(disk.GetComponent<Collider>());
+            disk.AddComponent<MeshCollider>().sharedMesh = disk.GetComponent<MeshFilter>().sharedMesh;
             disk.GetComponent<MeshRenderer>().sharedMaterial = tealM;
             Box("Marker", tt, new Vector3(0, 0.15f, 2.4f), new Vector3(0.3f, 0.2f, 0.6f), leverM);
             var tp = tt.gameObject.AddComponent<DevMovingPlatform>(); tp.kind = DevMovingPlatform.Kind.Turntable; tp.turnDegPerSec = 25f; tp.running = true;

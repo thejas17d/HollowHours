@@ -76,8 +76,10 @@ MonoBehaviour:
   walkSpeed: 1.4
   runSpeed: 3.2
   sprintSpeed: 5.2
-  crouchSpeed: 1.2
-  crawlSpeed: 0.6
+  crouchSpeed: 1
+  crawlSpeed: 0.5
+  strafeSpeedCap: 2.3
+  backSpeedCap: 1.6
   walkStickPoint: 0.55
   groundAccel: 13
   groundDecel: 16
@@ -155,6 +157,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Player.PlayerAvatar
   placeholderPrefab: {fileID: 3744421828527296999, guid: dd22f60ea6f430043bcc970d97f16612, type: 3}
-  catalog: {fileID: 0}
+  catalog: {fileID: 11400000, guid: 5651bc432ce0cf04e9c42c846463640d, type: 2}
   defaultSurvivor: 0
   spawnDefaultOnStart: 1

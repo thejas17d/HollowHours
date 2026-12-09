@@ -140,16 +140,12 @@ namespace HollowHours.Net
         IEnumerator DoUncouple()
         {
             yield return WaitPhase(LastTrainTrial.P.Uncouple6, 0f, 120f);
-            yield return GoToControl(TrainControlKind.Release6);
-            var rel6 = Find(TrainControlKind.Release6);
-            if (rel6 != null && rel6.CanInteract(gameObject)) { rel6.Interact(gameObject); Log("pulled release 6"); }
+            yield return Pull(TrainControlKind.Release6, () => _trial.Release6At > 0);
             // sprint into car 5 before the countdown ends
             yield return WalkTo(_trial.CarPoint(5, 0.25f), Sprint, 0.3f, 6f);
             Log($"in car 5 at z={transform.position.z:F1}");
             yield return WaitPhase(LastTrainTrial.P.Uncouple5, 0f, 60f);
-            yield return GoToControl(TrainControlKind.Release5);
-            var rel5 = Find(TrainControlKind.Release5);
-            if (rel5 != null && rel5.CanInteract(gameObject)) { rel5.Interact(gameObject); Log("pulled release 5"); }
+            yield return Pull(TrainControlKind.Release5, () => _trial.Release5At > 0);
             yield return WalkTo(_trial.CarPoint(4, 0.25f), Sprint, 0.3f, 6f);
             Log($"in car 4 at z={transform.position.z:F1}");
         }
@@ -225,7 +221,29 @@ namespace HollowHours.Net
         {
             var m = _trial.Marker(k);
             if (m == null) { Log($"no marker {k}"); yield break; }
-            yield return WalkTo(Aisle(m.position), Walk, 0.35f, 45f);
+            float far = Mathf.Abs(_trial.TrainZ(transform.position) - _trial.TrainZ(m.position));
+            yield return WalkTo(Aisle(m.position), far > 30f ? Sprint : Walk, 0.35f, 90f);
+            // the walk can stop early against a bench/console: close the last metres straight at the control
+            for (int i = 0; i < 2 && Flat(m.position - transform.position) > 1.4f; i++)
+                yield return WalkTo(m.position, Walk, 0.9f, 8f);
+            if (Flat(m.position - transform.position) > 2.2f) Log($"WARNING could not reach {k}: {Flat(m.position - transform.position):0.0} m away");
+        }
+
+        static float Flat(Vector3 d) { d.y = 0f; return d.magnitude; }
+
+        /// <summary>Tap a release handle and confirm the server accepted it (reach is checked server-side); re-approach and retry.</summary>
+        IEnumerator Pull(TrainControlKind k, System.Func<bool> accepted)
+        {
+            for (int attempt = 1; attempt <= 3 && !accepted(); attempt++)
+            {
+                yield return GoToControl(k);
+                var ctl = Find(k);
+                if (ctl == null || !ctl.CanInteract(gameObject)) { yield return new WaitForSeconds(0.5f); continue; }
+                ctl.Interact(gameObject);
+                float t = 0;
+                while (!accepted() && t < 1.5f) { t += Time.deltaTime; yield return null; }
+                Log(accepted() ? $"pulled {k} (attempt {attempt})" : $"{k} not accepted by the server (attempt {attempt}, {Flat(ctl.transform.position - transform.position):0.0} m)");
+            }
         }
 
         /// <summary>Walk: first to the train's centre line (gangway doors are on it), then along the train, then to the target.

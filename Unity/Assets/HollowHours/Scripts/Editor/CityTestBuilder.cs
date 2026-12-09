@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.Rendering;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -45,7 +46,7 @@ namespace HollowHours.EditorTools
         {
             public string name, tex, atlas, gen, alpha_tex, shader, decal;
             public bool streak, pal, cone;
-            public float tile = 2, wet = 0.5f, rough = 0.5f, metal, emit_strength = 1, alpha = 1;
+            public float tile = 2, wet = 0.5f, rough = 0.5f, metal, emit_strength = 1, alpha = 1, gi = 1;
             public double porosity = 0.6;
             public float grime = 0.5f, rust, puddles;
             public float[] color, emit, tint;
@@ -67,7 +68,7 @@ namespace HollowHours.EditorTools
                 m.tex = S("tex"); m.atlas = S("atlas"); m.gen = S("gen"); m.alpha_tex = S("alpha_tex"); m.shader = S("shader"); m.decal = S("decal");
                 m.streak = B("streak"); m.pal = B("pal"); m.cone = B("cone");
                 m.tile = F("tile", 2); m.wet = F("wet", 0.5f); m.rough = F("rough", 0.5f); m.metal = F("metal", 0);
-                m.emit_strength = F("emit_strength", 1); m.alpha = F("alpha", 1);
+                m.emit_strength = F("emit_strength", 1); m.alpha = F("alpha", 1); m.gi = F("gi", 1);
                 if (d.TryGetValue("porosity", out var pv) && pv != null) m.porosity = Convert.ToDouble(pv);
                 m.grime = F("grime", 0.5f); m.rust = F("rust", 0); m.puddles = F("puddles", 0);
                 m.color = A("color"); m.emit = A("emit"); m.tint = A("tint");
@@ -141,6 +142,8 @@ namespace HollowHours.EditorTools
             m.SetFloat("_GroundGrime", 0.5f); m.SetFloat("_GroundHeight", 0f);
             m.SetFloat("_RustAmount", rust);
             m.SetFloat("_VertexMasks", 1f);
+            m.SetColor("_GrimeColor", new Color(0.58f, 0.53f, 0.47f, 1f));
+            m.SetColor("_RustColor", new Color(0.32f, 0.14f, 0.06f, 1f));
             m.SetTexture("_SurfaceMaps", _surface); m.SetTexture("_RippleMap", _ripple);
         }
         static Texture2D _surface, _ripple;
@@ -205,6 +208,7 @@ namespace HollowHours.EditorTools
                 w.SetColor("_BaseColor", Color.white); w.SetColor("_EmissionColor", Color.black);
                 w.SetFloat("_Metallic", d.metal); w.SetFloat("_Smoothness", 1f - d.rough);
                 w.SetFloat("_OcclusionStrength", 0.8f); w.SetFloat("_BumpScale", 1f);
+                w.SetFloat("_EmissionGIScale", d.gi); // emissive surfaces can light the bake harder than they glow on screen
                 w.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
                 float porosity = (float)d.porosity;
 
@@ -358,10 +362,10 @@ namespace HollowHours.EditorTools
                 Set("m_AdditionalLightShadowsSupported", sp => sp.boolValue = false);
                 Set("m_ReflectionProbeBlending", sp => sp.boolValue = i > 0);
                 Set("m_ReflectionProbeBoxProjection", sp => sp.boolValue = true);
-                Set("m_SupportsCameraDepthTexture", sp => sp.boolValue = false);
-                Set("m_SupportsCameraOpaqueTexture", sp => sp.boolValue = false);
+                Set("m_RequireDepthTexture", sp => sp.boolValue = false);
+                Set("m_RequireOpaqueTexture", sp => sp.boolValue = false);
                 Set("m_MainLightShadowsSupported", sp => sp.boolValue = false);
-                Set("m_SupportsSoftShadows", sp => sp.boolValue = false);
+                Set("m_SoftShadowsSupported", sp => sp.boolValue = false);
                 so.ApplyModifiedPropertiesWithoutUndo();
                 EditorUtility.SetDirty(a);
                 assets[i] = a;
@@ -369,18 +373,30 @@ namespace HollowHours.EditorTools
             GraphicsSettings.defaultRenderPipeline = assets[2];
             ConfigureQualityLevels(assets);
 
-            // HDR-capable lightmap encoding so neon GI is not clamped (internal API in 6.x -> reflection)
-            var mi = typeof(PlayerSettings).GetMethod("SetLightmapEncodingQualityForPlatformGroup",
-                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
-            if (mi != null)
-            {
-                var enumType = mi.GetParameters()[1].ParameterType;
-                foreach (var g in new[] { BuildTargetGroup.Android, BuildTargetGroup.Standalone })
-                    mi.Invoke(null, new object[] { g, Enum.Parse(enumType, "Normal") });
-            }
-            else Debug.LogWarning("[CityTest] could not set lightmap encoding (API not found)");
+            SetLightmapEncoding();
             AssetDatabase.SaveAssets();
             Debug.Log("[CityTest] URP tiers Low/Medium/High configured (High = default on every platform)");
+        }
+
+        /// Lightmap encoding "Normal" (RGBM, HDR range) on Android so neon GI is not clamped to LDR.
+        static void SetLightmapEncoding()
+        {
+            var psObj = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset").FirstOrDefault();
+            if (psObj == null) return;
+            var so = new SerializedObject(psObj);
+            var arr = so.FindProperty("m_BuildTargetGroupLightmapEncodingQuality");
+            if (arr == null || !arr.isArray) return;
+            SerializedProperty entry = null;
+            for (int i = 0; i < arr.arraySize; i++)
+                if (arr.GetArrayElementAtIndex(i).FindPropertyRelative("m_BuildTarget").stringValue == "Android") entry = arr.GetArrayElementAtIndex(i);
+            if (entry == null)
+            {
+                arr.InsertArrayElementAtIndex(arr.arraySize);
+                entry = arr.GetArrayElementAtIndex(arr.arraySize - 1);
+                entry.FindPropertyRelative("m_BuildTarget").stringValue = "Android";
+            }
+            entry.FindPropertyRelative("m_EncodingQuality").intValue = 1; // 0 Low (dLDR), 1 Normal (RGBM), 2 High (BC6H)
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         /// Rewrites ProjectSettings/QualitySettings into exactly three levels Low / Medium / High (index = QualityPreset).
@@ -596,9 +612,9 @@ namespace HollowHours.EditorTools
             RenderSettings.skybox = skyMat;
             RenderSettings.sun = null;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.05f, 0.052f, 0.07f);
-            RenderSettings.ambientEquatorColor = new Color(0.03f, 0.028f, 0.03f);
-            RenderSettings.ambientGroundColor = new Color(0.01f, 0.01f, 0.012f);
+            RenderSettings.ambientSkyColor = new Color(0.065f, 0.068f, 0.09f);
+            RenderSettings.ambientEquatorColor = new Color(0.04f, 0.037f, 0.04f);
+            RenderSettings.ambientGroundColor = new Color(0.014f, 0.013f, 0.015f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogDensity = 0.03f;
@@ -673,6 +689,9 @@ namespace HollowHours.EditorTools
             var perf = Type.GetType("HollowHours.PerfHUD, Assembly-CSharp");
             if (perf != null) new GameObject("PerfHUD").AddComponent(perf);
 
+            // ---- view-dependent wet reflections of the street lights (replaces the old fixed NeonStreaks quads)
+            BuildWetReflections(all, lightsJson, a0, dir, side);
+
             // ---- rain / drips / mist
             BuildAtmosphere(a0 + dir * 1.0f, all, lightCones);
 
@@ -689,6 +708,7 @@ namespace HollowHours.EditorTools
                 ao = true, aoMaxDistance = 1.2f,
                 directSampleCount = 32, indirectSampleCount = 128, environmentSampleCount = 64,
                 maxBounces = 2, filteringMode = LightingSettings.FilterMode.Auto,
+                indirectScale = 1.35f, // more bounce from shop fronts and signs onto the facades
                 lightmapCompression = LightmapCompression.NormalQuality,
                 mixedBakeMode = MixedLightingMode.IndirectOnly,
             };
@@ -701,6 +721,63 @@ namespace HollowHours.EditorTools
                 EditorBuildSettings.scenes = EditorBuildSettings.scenes.Append(new EditorBuildSettingsScene(ScenePath, true)).ToArray();
             LogBudget(city);
             Debug.Log($"[CityTest] scene built: lights={nLights} probes={pos.Count} alley len={len:F1} dir={dir}");
+        }
+
+        const float AlleyHalfWidth = 2.0f; // build_alley.py HW
+
+        /// One quad per bright light in the alley; HollowHours/WetReflection turns each into a streak that points at the viewer.
+        static void BuildWetReflections(Transform[] all, Dictionary<string, object> lightsJson, Vector3 a0, Vector3 dir, Vector3 side)
+        {
+            var old = all.FirstOrDefault(t => t.name.StartsWith("NeonStreaks"));
+            if (old) old.gameObject.SetActive(false);
+            var verts = new List<Vector3>(); var uv0 = new List<Vector2>(); var uv1 = new List<Vector2>(); var cols = new List<Color>(); var idx = new List<int>();
+            float len = 46f;
+            foreach (var t in all)
+            {
+                if (!t.name.StartsWith("LT_") || !lightsJson.TryGetValue(t.name, out var raw)) continue;
+                var d = (Dictionary<string, object>)raw;
+                string kind = (string)d["kind"];
+                float power = Convert.ToSingle(d["power"]);
+                var p = t.position; float h = p.y;
+                float along = Vector3.Dot(p - a0, dir), across = Vector3.Dot(p - a0, side);
+                if (kind == "area" || h < 1.0f || h > 9.5f || power < 10f) continue;
+                if (Mathf.Abs(across) > AlleyHalfWidth + 0.7f || along < -6f || along > len + 6f) continue;
+                float gx = Mathf.Clamp(across, -AlleyHalfWidth + 0.3f, AlleyHalfWidth - 0.3f);
+                float crown = 0.03f * (1f - (gx / AlleyHalfWidth) * (gx / AlleyHalfWidth));
+                var foot = a0 + dir * along + side * gx + Vector3.up * (crown + 0.012f);
+                var c = ((List<object>)d["color"]).Select(Convert.ToSingle).ToArray();
+                float k = Mathf.Clamp(power / (kind == "spot" ? 150f : 35f), 0.25f, 1.3f);
+                float hw = 0.05f + Mathf.Min(power, 200f) / 2500f;
+                int b = verts.Count;
+                foreach (var cr in new[] { new Vector2(-1, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(-1, 1) })
+                {
+                    verts.Add(foot); uv0.Add(cr); uv1.Add(new Vector2(hw, h - foot.y)); cols.Add(new Color(c[0] * k, c[1] * k, c[2] * k, 1));
+                }
+                idx.AddRange(new[] { b, b + 1, b + 2, b, b + 2, b + 3 });
+            }
+            if (verts.Count == 0) return;
+            string meshPath = SceneDir + "/CityTest_Alley01_WetReflections.asset";
+            AssetDatabase.DeleteAsset(meshPath);
+            var mesh = new Mesh { name = "WetReflections" };
+            mesh.SetVertices(verts); mesh.SetUVs(0, uv0); mesh.SetUVs(1, uv1); mesh.SetColors(cols); mesh.SetTriangles(idx, 0);
+            // vertices move in the shader: bounds = the whole street
+            var center = a0 + dir * (len * 0.5f);
+            mesh.bounds = new Bounds(center, new Vector3(60f, 2f, 60f));
+            AssetDatabase.CreateAsset(mesh, meshPath);
+            var mat = GetOrCreateMat($"{MatDir}/M_wet_reflection.mat", Shader.Find("HollowHours/WetReflection"));
+            mat.SetFloat("_Intensity", 0.3f); mat.SetFloat("_Stretch", 0.8f); mat.SetFloat("_PuddleBoost", 1.3f);
+            mat.SetFloat("_PuddleScale", 7f); mat.SetFloat("_FadeStart", 22f); mat.SetFloat("_FadeEnd", 40f);
+            mat.SetTexture("_SurfaceMaps", _surface ?? LoadAsset<Texture2D>(Art + "/Generated/hh_surface.png"));
+            mat.renderQueue = -1;
+            EditorUtility.SetDirty(mat);
+            var go = new GameObject("WetReflections");
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat;
+            mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false;
+            mr.lightProbeUsage = LightProbeUsage.Off; mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            mr.receiveGI = ReceiveGI.LightProbes;
+            GameObjectUtility.SetStaticEditorFlags(go, 0); // not batched: the shader moves its vertices
+            Debug.Log($"[CityTest] wet reflections: {verts.Count / 4} lights");
         }
 
         static void LogBudget(GameObject city)
@@ -984,35 +1061,55 @@ namespace HollowHours.EditorTools
             if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded && Application.isBatchMode) EditorApplication.Exit(1);
         }
 
-        /// Batch helper: compiles every HollowHours shader variant set used by the alley for the active build target
-        /// (run with -buildTarget Android) and logs errors. Cheap compared with a player build.
+        /// Batch helper: compiles the HollowHours shaders for Android (Vulkan + GLES3) with representative keyword sets,
+        /// without switching the build target. Logs every error; exits 1 in batch mode if any variant fails.
         public static void ValidateShaders()
         {
-            int errors = 0;
-            foreach (var name in new[] { "HollowHours/WetLit", "HollowHours/DecalMultiply", "HollowHours/LightCone" })
+            var forwardSets = new[]
+            {
+                new string[0],
+                new[] { "LIGHTMAP_ON", "DIRLIGHTMAP_COMBINED", "_MASKMAP", "_NORMALMAP", "_REFLECTION_PROBE_BLENDING", "_REFLECTION_PROBE_BOX_PROJECTION", "FOG_EXP2" },
+                new[] { "LIGHTMAP_ON", "LIGHTMAP_BICUBIC_SAMPLING", "_EMISSION", "_MASKMAP", "_ADDITIONAL_LIGHTS", "FOG_EXP2" },
+                new[] { "EVALUATE_SH_MIXED", "_NORMALMAP", "_MASKMAP", "_ADDITIONAL_LIGHTS", "_CLUSTER_LIGHT_LOOP", "_REFLECTION_PROBE_ATLAS", "FOG_EXP2" },
+                new[] { "PROBE_VOLUMES_L1", "_MASKMAP", "_MAIN_LIGHT_SHADOWS", "_SHADOWS_SOFT", "LOD_FADE_CROSSFADE" },
+            };
+            var platforms = new[] { ShaderCompilerPlatform.Vulkan, ShaderCompilerPlatform.GLES3x };
+            int errors = 0, compiled = 0;
+            foreach (var name in new[] { "HollowHours/WetLit", "HollowHours/DecalMultiply", "HollowHours/LightCone", "HollowHours/WetReflection" })
             {
                 var sh = Shader.Find(name);
                 if (sh == null) { Debug.LogError("[CityTest] shader missing: " + name); errors++; continue; }
-                var msgs = ShaderUtil.GetShaderMessages(sh);
-                foreach (var m in msgs) Debug.Log($"[CityTest] {name}: {m.severity} {m.message} (line {m.line}, {m.platform})");
-                errors += msgs.Count(m => m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error);
-                Debug.Log($"[CityTest] shader {name}: supported={sh.isSupported} passes={sh.passCount} messages={msgs.Length}");
+                foreach (var m in ShaderUtil.GetShaderMessages(sh))
+                {
+                    Debug.Log($"[CityTest] {name}: {m.severity} {m.message} (line {m.line}, {m.platform})");
+                    if (m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error) errors++;
+                }
+                var data = ShaderUtil.GetShaderData(sh);
+                for (int si = 0; si < data.SubshaderCount; si++)
+                {
+                    var sub = data.GetSubshader(si);
+                    for (int pi = 0; pi < sub.PassCount; pi++)
+                    {
+                        var pass = sub.GetPass(pi);
+                        var sets = pass.Name == "ForwardLit" ? forwardSets : new[] { new string[0] };
+                        foreach (var plat in platforms)
+                            foreach (var kw in sets)
+                                foreach (var stage in new[] { ShaderType.Vertex, ShaderType.Fragment })
+                                {
+                                    if (stage == ShaderType.Vertex && !pass.HasShaderStage(ShaderType.Vertex)) continue;
+                                    var res = pass.CompileVariant(stage, kw, plat, BuildTarget.Android);
+                                    compiled++;
+                                    if (!res.Success)
+                                    {
+                                        errors++;
+                                        foreach (var msg in res.Messages)
+                                            Debug.LogError($"[CityTest] {name} pass {pass.Name} {stage} {plat} [{string.Join(" ", kw)}]: {msg.message} (line {msg.line})");
+                                    }
+                                }
+                    }
+                }
             }
-            // force-compile the variants the alley materials actually use for the current target
-            foreach (var guid in AssetDatabase.FindAssets("t:Material", new[] { MatDir }))
-            {
-                var m = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
-                if (m == null || !m.shader.name.StartsWith("HollowHours/")) continue;
-                for (int p = 0; p < m.passCount; p++) ShaderUtil.CompilePass(m, p, true);
-            }
-            foreach (var name in new[] { "HollowHours/WetLit", "HollowHours/DecalMultiply", "HollowHours/LightCone" })
-            {
-                var sh = Shader.Find(name); if (sh == null) continue;
-                var msgs = ShaderUtil.GetShaderMessages(sh);
-                errors += msgs.Count(m => m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error);
-                foreach (var m in msgs) Debug.Log($"[CityTest] after compile {name}: {m.severity} {m.message} ({m.platform})");
-            }
-            Debug.Log($"[CityTest] shader validation target={EditorUserBuildSettings.activeBuildTarget} errors={errors}");
+            Debug.Log($"[CityTest] shader validation (Android Vulkan+GLES3): variants compiled={compiled} errors={errors}");
             if (Application.isBatchMode && errors > 0) EditorApplication.Exit(1);
         }
 

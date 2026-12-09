@@ -34,13 +34,13 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _DropScale: 1.6
+    - _DropScale: 3.4
     - _Front: 0
     - _PowerAffects: 1
     - _RainStrength: 1
-    - _Reflect: 0.95
-    - _StreakScale: 1.1
+    - _Reflect: 0.8
+    - _StreakScale: 1.8
     m_Colors:
-    - _Tint: {r: 0.035, g: 0.05, b: 0.055, a: 0.16}
+    - _Tint: {r: 0.04, g: 0.045, b: 0.05, a: 0.1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

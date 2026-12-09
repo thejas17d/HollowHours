@@ -47,7 +47,10 @@ namespace HollowHours.UI
                 var parent = (RectTransform)indicator.parent;
                 Vector2 local = parent.InverseTransformPoint(t.TransformPoint(t.rect.center));
                 float w = labels.Length > Value && labels[Value] != null ? Mathf.Max(40f, labels[Value].preferredWidth * 0.9f) : t.rect.width * 0.6f;
-                var pos = new Vector2(local.x, indicator.anchoredPosition.y);
+                // 'local' is relative to the parent's pivot; anchoredPosition is relative to the indicator's anchor
+                var pr = parent.rect;
+                float anchorX = pr.xMin + pr.width * 0.5f * (indicator.anchorMin.x + indicator.anchorMax.x);
+                var pos = new Vector2(local.x - anchorX, indicator.anchoredPosition.y);
                 var size = new Vector2(w, indicator.sizeDelta.y);
                 float k = snap ? 1f : 1f - Mathf.Exp(-16f * dt);
                 indicator.anchoredPosition = Vector2.Lerp(indicator.anchoredPosition, pos, k);

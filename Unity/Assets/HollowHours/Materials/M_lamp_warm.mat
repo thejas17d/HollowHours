@@ -26,7 +26,8 @@ Material:
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
   - _EMISSION
-  m_InvalidKeywords: []
+  m_InvalidKeywords:
+  - _VERTEXMASKS_ON
   m_LightmapFlags: 2
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
@@ -122,6 +123,7 @@ Material:
     - _DetailNormalMapScale: 1
     - _DstBlend: 0
     - _DstBlendAlpha: 0
+    - _EmissionGIScale: 1
     - _EnvironmentReflections: 1
     - _GlossMapScale: 0
     - _Glossiness: 0
@@ -159,9 +161,9 @@ Material:
     m_Colors:
     - _BaseColor: {r: 1, g: 0.9, b: 0.7, a: 1}
     - _Color: {r: 1, g: 0.9, b: 0.7, a: 1}
-    - _EmissionColor: {r: 4.5, g: 3.375, b: 2.0249999, a: 4.5}
-    - _GrimeColor: {r: 0.41999996, g: 0.37999994, b: 0.32999998, a: 1}
-    - _RustColor: {r: 0.31999996, g: 0.13999996, b: 0.059999965, a: 1}
+    - _EmissionColor: {r: 5.5, g: 4.125, b: 2.475, a: 5.5}
+    - _GrimeColor: {r: 0.58, g: 0.53, b: 0.47, a: 1}
+    - _RustColor: {r: 0.32, g: 0.14, b: 0.06, a: 1}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

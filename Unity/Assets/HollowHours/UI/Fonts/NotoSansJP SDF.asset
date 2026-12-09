@@ -508,6 +508,64 @@ MonoBehaviour:
       m_LigatureGlyphID: 16188
     - m_ComponentGlyphIDs: 11000000c01f0000u
       m_LigatureGlyphID: 2016
+    - m_ComponentGlyphIDs: 5d05000064050000390500002305000064050000u
+      m_LigatureGlyphID: 2014
+    - m_ComponentGlyphIDs: 5d05000051050000u
+      m_LigatureGlyphID: 2013
+    - m_ComponentGlyphIDs: 410500006d0500005d0500005c050000u
+      m_LigatureGlyphID: 1973
+    - m_ComponentGlyphIDs: 1200000011000000e1180000u
+      m_LigatureGlyphID: 2162
+    - m_ComponentGlyphIDs: 1200000011000000b3190000u
+      m_LigatureGlyphID: 1874
+    - m_ComponentGlyphIDs: 1200000011000000c01f0000u
+      m_LigatureGlyphID: 2026
+    - m_ComponentGlyphIDs: 1200000012000000e1180000u
+      m_LigatureGlyphID: 2163
+    - m_ComponentGlyphIDs: 1200000012000000b3190000u
+      m_LigatureGlyphID: 1875
+    - m_ComponentGlyphIDs: 1200000012000000c01f0000u
+      m_LigatureGlyphID: 2027
+    - m_ComponentGlyphIDs: 1200000013000000e1180000u
+      m_LigatureGlyphID: 2164
+    - m_ComponentGlyphIDs: 1200000013000000b3190000u
+      m_LigatureGlyphID: 1876
+    - m_ComponentGlyphIDs: 1200000013000000c01f0000u
+      m_LigatureGlyphID: 2028
+    - m_ComponentGlyphIDs: 1200000014000000e1180000u
+      m_LigatureGlyphID: 2165
+    - m_ComponentGlyphIDs: 1200000014000000c01f0000u
+      m_LigatureGlyphID: 2029
+    - m_ComponentGlyphIDs: 1200000015000000e1180000u
+      m_LigatureGlyphID: 2166
+    - m_ComponentGlyphIDs: 1200000015000000c01f0000u
+      m_LigatureGlyphID: 2030
+    - m_ComponentGlyphIDs: 1200000016000000e1180000u
+      m_LigatureGlyphID: 2167
+    - m_ComponentGlyphIDs: 1200000016000000c01f0000u
+      m_LigatureGlyphID: 2031
+    - m_ComponentGlyphIDs: 1200000017000000e1180000u
+      m_LigatureGlyphID: 2168
+    - m_ComponentGlyphIDs: 1200000017000000c01f0000u
+      m_LigatureGlyphID: 2032
+    - m_ComponentGlyphIDs: 1200000018000000e1180000u
+      m_LigatureGlyphID: 2169
+    - m_ComponentGlyphIDs: 1200000018000000c01f0000u
+      m_LigatureGlyphID: 2033
+    - m_ComponentGlyphIDs: 1200000019000000e1180000u
+      m_LigatureGlyphID: 2170
+    - m_ComponentGlyphIDs: 1200000019000000c01f0000u
+      m_LigatureGlyphID: 2034
+    - m_ComponentGlyphIDs: 120000001a000000e1180000u
+      m_LigatureGlyphID: 2171
+    - m_ComponentGlyphIDs: 120000001a000000c01f0000u
+      m_LigatureGlyphID: 2035
+    - m_ComponentGlyphIDs: 12000000e1180000u
+      m_LigatureGlyphID: 2153
+    - m_ComponentGlyphIDs: 12000000b3190000u
+      m_LigatureGlyphID: 1865
+    - m_ComponentGlyphIDs: 12000000c01f0000u
+      m_LigatureGlyphID: 2017
     m_GlyphPairAdjustmentRecords:
     - m_FirstAdjustmentRecord:
         m_GlyphIndex: 1307
@@ -60923,6 +60981,96 @@ MonoBehaviour:
           m_YAdvance: 0
       m_SecondAdjustmentRecord:
         m_GlyphIndex: 15335
+        m_GlyphValueRecord:
+          m_XPlacement: 0
+          m_YPlacement: 0
+          m_XAdvance: 0
+          m_YAdvance: 0
+      m_FeatureLookupFlags: -1827258283
+    - m_FirstAdjustmentRecord:
+        m_GlyphIndex: 1373
+        m_GlyphValueRecord:
+          m_XPlacement: 0
+          m_YPlacement: 0
+          m_XAdvance: -1.2800001
+          m_YAdvance: 0
+      m_SecondAdjustmentRecord:
+        m_GlyphIndex: 1361
+        m_GlyphValueRecord:
+          m_XPlacement: 0
+          m_YPlacement: 0
+          m_XAdvance: 0
+          m_YAdvance: 0
+      m_FeatureLookupFlags: -1827258283
+    - m_FirstAdjustmentRecord:
+        m_GlyphIndex: 1345
+        m_GlyphValueRecord:
+          m_XPlacement: 0
+          m_YPlacement: 0
+          m_XAdvance: 1.9200001
+          m_YAdvance: 0
+      m_SecondAdjustmentRecord:
+        m_GlyphIndex: 1337
+        m_GlyphValueRecord:
+          m_XPlacement: 0
+          m_YPlacement: 0
+          m_XAdvance: 0
+          m_YAdvance: 0
+      m_FeatureLookupFlags: -1827258283
+    - m_FirstAdjustmentRecord:
+        m_GlyphIndex: 1345
+        m_GlyphValueRecord:
+          m_XPlacement: 0
+          m_YPlacement: 0
+          m_XAdvance: 1.9200001
+          m_YAdvance: 0
+      m_SecondAdjustmentRecord:
+        m_GlyphIndex: 1338
+        m_GlyphValueRecord:
+          m_XPlacement: 0
+          m_YPlacement: 0
+          m_XAdvance: 0
+          m_YAdvance: 0
+      m_FeatureLookupFlags: -1827258283
+    - m_FirstAdjustmentRecord:
+        m_GlyphIndex: 1345
+        m_GlyphValueRecord:
+          m_XPlacement: 0
+          m_YPlacement: 0
+          m_XAdvance: 3.2
+          m_YAdvance: 0
+      m_SecondAdjustmentRecord:
+        m_GlyphIndex: 1380
+        m_GlyphValueRecord:
+          m_XPlacement: 0
+          m_YPlacement: 0
+          m_XAdvance: 0
+          m_YAdvance: 0
+      m_FeatureLookupFlags: -1827258283
+    - m_FirstAdjustmentRecord:
+        m_GlyphIndex: 1345
+        m_GlyphValueRecord:
+          m_XPlacement: 0
+          m_YPlacement: 0
+          m_XAdvance: 0.64000005
+          m_YAdvance: 0
+      m_SecondAdjustmentRecord:
+        m_GlyphIndex: 15335
+        m_GlyphValueRecord:
+          m_XPlacement: 0
+          m_YPlacement: 0
+          m_XAdvance: 0
+          m_YAdvance: 0
+      m_FeatureLookupFlags: -1827258283
+    - m_FirstAdjustmentRecord:
+        m_GlyphIndex: 1345
+        m_GlyphValueRecord:
+          m_XPlacement: 0
+          m_YPlacement: 0
+          m_XAdvance: 0.64000005
+          m_YAdvance: 0
+      m_SecondAdjustmentRecord:
+        m_GlyphIndex: 15337
         m_GlyphValueRecord:
           m_XPlacement: 0
           m_YPlacement: 0

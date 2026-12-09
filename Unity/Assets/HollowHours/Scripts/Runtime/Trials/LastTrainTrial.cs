@@ -68,6 +68,9 @@ namespace HollowHours.Trials
         readonly Dictionary<ulong, double> _breakerHolders = new Dictionary<ulong, double>();
         readonly ulong[] _brakeHolder = { PlayerVitals.NoClient, PlayerVitals.NoClient };
         readonly double[] _brakeStart = new double[2];
+        // A brake whose full hold ring ends while the partner is on the other brake stays "latched" (lever kept down)
+        // for up to brakeTeamSeconds, so two players whose rings are slightly out of step still finish the overlap.
+        readonly double[] _brakeLatch = new double[2];
         float _overlap;
         double _wakeBeat, _endBeat;
         int _beat;
@@ -262,6 +265,8 @@ namespace HollowHours.Trials
                 {
                     var id = _brakeHolder[i];
                     if (id == PlayerVitals.NoClient) continue;
+                    if (_brakeLatch[i] > 0 && (now > _brakeLatch[i] || _brakeHolder[1 - i] == PlayerVitals.NoClient))
+                    { _brakeLatch[i] = 0; _brakeHolder[i] = PlayerVitals.NoClient; continue; }
                     var pv = PlayerVitals.ForClient(id);
                     var ctl = i == 0 ? _brake1 : _brake2;
                     if (pv == null || !pv.IsAlive || ctl == null || (pv.transform.position - ctl.position).magnitude > C.controlReach + 0.8f)
@@ -511,15 +516,30 @@ namespace HollowHours.Trials
             }
         }
 
+        /// <summary>Server: a full hold ring ended while the partner holds the other brake → keep this end held a little longer.</summary>
+        bool TryLatch(int end, ulong id)
+        {
+            if (_soloBrake.Value || _brakeHolder[1 - end] == PlayerVitals.NoClient) return false;
+            if (ServerNow - _brakeStart[end] < C.brakeHoldWindow - 0.6) return false;
+            _brakeLatch[end] = ServerNow + C.brakeTeamSeconds;
+            NetLog.Event("trial", $"client{id} brake {(end == 0 ? "cab" : "car4")} latched while the partner holds");
+            return true;
+        }
+
         [Rpc(SendTo.Server)]
         void BrakeHoldRpc(int end, bool holding, RpcParams p = default)
         {
             ulong id = p.Receive.SenderClientId;
             if (end < 0 || end > 1 || PhaseP != P.Brake) return;
-            if (!holding) { if (_brakeHolder[end] == id) _brakeHolder[end] = PlayerVitals.NoClient; return; }
+            if (!holding)
+            {
+                if (_brakeHolder[end] != id || _brakeLatch[end] > 0 || TryLatch(end, id)) return;
+                _brakeHolder[end] = PlayerVitals.NoClient;
+                return;
+            }
             if (!Near(id, end == 0 ? _brake1 : _brake2, out _)) return;
             if (_brakeHolder[1 - end] == id) return; // one player can't be at both ends
-            _brakeHolder[end] = id; _brakeStart[end] = ServerNow;
+            _brakeHolder[end] = id; _brakeStart[end] = ServerNow; _brakeLatch[end] = 0;
             NetLog.Event("trial", $"client{id} holding brake {(end == 0 ? "cab" : "car4")}");
         }
 
@@ -530,6 +550,7 @@ namespace HollowHours.Trials
             if (end < 0 || end > 1 || PhaseP != P.Brake) return;
             if (_soloBrake.Value && end == 0 && _brakeHolder[0] == id && ServerNow - _brakeStart[0] >= C.brakeSoloSeconds - 0.4)
             { EngageBrake("solo"); return; }
+            if (_brakeHolder[end] == id && (_brakeLatch[end] > 0 || TryLatch(end, id))) return; // latched: the partner is catching up
             if (_brakeHolder[end] == id) _brakeHolder[end] = PlayerVitals.NoClient;
             if (!_soloBrake.Value) BothEndsHintRpc(RpcTarget.Single(id, RpcTargetUse.Temp));
         }

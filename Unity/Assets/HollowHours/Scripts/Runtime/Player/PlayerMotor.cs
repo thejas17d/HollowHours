@@ -30,8 +30,12 @@ namespace HollowHours.Player
         public float walkSpeed = 1.4f;
         public float runSpeed = 3.2f;
         public float sprintSpeed = 5.2f;
-        public float crouchSpeed = 1.2f;
-        public float crawlSpeed = 0.6f;
+        public float crouchSpeed = 1.0f;
+        public float crawlSpeed = 0.5f;
+        [Tooltip("Max speed when moving sideways relative to the body (strafe run clip tops out here).")]
+        public float strafeSpeedCap = 2.3f;
+        [Tooltip("Max speed when moving backwards relative to the body (Run_B tops out at 1.6 m/s).")]
+        public float backSpeedCap = 1.6f;
         [Tooltip("Stick magnitude that maps to full walk speed; above it the speed blends to run.")]
         [Range(0.2f, 0.8f)] public float walkStickPoint = 0.55f;
 
@@ -145,6 +149,18 @@ namespace HollowHours.Player
         void OnDisable() { _hasPlatform = false; _platform = null; }
 
         /// <summary>Instantly place the player (spawns, respawns, trial resets). Clears momentum and platform.</summary>
+        /// <summary>Elliptical speed cap for a world-space move direction, relative to the body/view facing
+        /// (forward uncapped, sideways = strafeSpeedCap, backwards = backSpeedCap).</summary>
+        float DirectionalCap(Vector3 dirWorld)
+        {
+            float faceYaw = FaceView ? ViewYaw : transform.eulerAngles.y;
+            Vector3 l = Quaternion.Euler(0, -faceYaw, 0) * dirWorld;
+            float side = Mathf.Max(0.1f, strafeSpeedCap);
+            float along = l.z >= 0f ? Mathf.Max(sprintSpeed, runSpeed) : Mathf.Max(0.1f, backSpeedCap);
+            float k = (l.x / side) * (l.x / side) + (l.z / along) * (l.z / along);
+            return k > 1e-6f ? 1f / Mathf.Sqrt(k) : float.MaxValue;
+        }
+
         public void Teleport(Vector3 pos, Quaternion rot)
         {
             var delta = pos - transform.position;
@@ -208,6 +224,9 @@ namespace HollowHours.Player
             else if (sprintIn && mag > 0.5f) speed = sprintSpeed;
             else speed = mag <= walkStickPoint ? walkSpeed * (mag / walkStickPoint)
                                                : Mathf.Lerp(walkSpeed, runSpeed, (mag - walkStickPoint) / (1f - walkStickPoint));
+            // body-relative caps (only matter when the body doesn't turn toward the move: FPP, holds, aiming)
+            if (mag > 0.001f && (FaceView || FaceTarget.HasValue) && _mode == MoveMode.Normal)
+                speed = Mathf.Min(speed, DirectionalCap(wish.normalized));
             Vector3 target = mag > 0.001f ? wish.normalized * speed : Vector3.zero;
             TargetSpeed = target.magnitude;
             Sprinting = sprintIn && mag > 0.5f && Grounded && _mode == MoveMode.Normal;
@@ -253,12 +272,15 @@ namespace HollowHours.Player
                 Jumped?.Invoke();
             }
             if (Grounded && !jumped && _vy < 0f) _vy = -2f; // keep pressed onto the ground
+            float vyStart = _vy;
             _vy = Mathf.Max(_vy + gravity * dt, maxFallSpeed);
-            if (_mode == MoveMode.Disabled) { _planar = Vector3.zero; if (Grounded) _vy = -2f; }
+            if (_mode == MoveMode.Disabled) { _planar = Vector3.zero; if (Grounded) _vy = -2f; vyStart = _vy; }
+            // average of start/end velocity = exact parabola, so jump height/airtime don't depend on frame rate
+            float vyMove = 0.5f * (vyStart + _vy);
 
             // ---------------- move
             Vector3 before = transform.position;
-            var flags = _cc.Move((_planar + Vector3.up * _vy) * dt);
+            var flags = _cc.Move((_planar + Vector3.up * vyMove) * dt);
             bool groundedNow = (flags & CollisionFlags.Below) != 0 || _cc.isGrounded;
             if ((flags & CollisionFlags.Above) != 0 && _vy > 0) _vy = 0;
 

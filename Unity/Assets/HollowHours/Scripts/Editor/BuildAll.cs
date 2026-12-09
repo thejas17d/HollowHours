@@ -1,8 +1,10 @@
 using System;
 using System.Linq;
 using System.Reflection;
+using System.IO;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace HollowHours.EditorTools
 {
@@ -42,6 +44,56 @@ namespace HollowHours.EditorTools
             }
             Debug.Log(failed == 0 ? "[BuildAll] DONE" : $"[BuildAll] DONE with {failed} failure(s)");
             if (Application.isBatchMode && failed > 0) EditorApplication.Exit(1);
+        }
+    
+        public const string Version = "0.1.0";
+        public const int VersionCode = 2;   // 1 = City Test
+
+        /// <summary>
+        /// Release-style Android build of every enabled build-settings scene (Title first).
+        /// Batchmode: -buildTarget Android -executeMethod HollowHours.EditorTools.BuildAll.Android
+        /// </summary>
+        [MenuItem("Hollow Hours/Build Android APK (game)", priority = 1)]
+        public static void Android()
+        {
+            var nbt = UnityEditor.Build.NamedBuildTarget.Android;
+            PlayerSettings.companyName = "HollowHours";
+            PlayerSettings.productName = "Hollow Hours";
+            PlayerSettings.SetApplicationIdentifier(nbt, "com.hollowhours.game");
+            PlayerSettings.bundleVersion = Version;
+            PlayerSettings.Android.bundleVersionCode = VersionCode;
+            PlayerSettings.SetScriptingBackend(nbt, ScriptingImplementation.IL2CPP);
+            PlayerSettings.SetIl2CppCodeGeneration(nbt, UnityEditor.Build.Il2CppCodeGeneration.OptimizeSpeed);
+            PlayerSettings.SetManagedStrippingLevel(nbt, ManagedStrippingLevel.Low);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel29;
+            PlayerSettings.colorSpace = ColorSpace.Linear;
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan, GraphicsDeviceType.OpenGLES3 });
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true; PlayerSettings.allowedAutorotateToLandscapeRight = true;
+            PlayerSettings.allowedAutorotateToPortrait = false; PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.Android.optimizedFramePacing = true;
+            PlayerSettings.Android.forceInternetPermission = true;   // LAN / Relay sessions
+
+            var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+            if (scenes.Length == 0 || !scenes[0].EndsWith("Title.unity"))
+                Debug.LogWarning("[BuildAll] first scene is not Title: " + string.Join(", ", scenes));
+            string outPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "Builds", $"HollowHours_v{Version}.apk"));
+            Directory.CreateDirectory(Path.GetDirectoryName(outPath));
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = scenes, locationPathName = outPath, target = BuildTarget.Android, options = BuildOptions.None
+            });
+            Debug.Log($"[BuildAll] android {report.summary.result} size={report.summary.totalSize / 1048576f:F1}MB scenes={scenes.Length} -> {outPath}");
+            if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded && Application.isBatchMode) EditorApplication.Exit(1);
+        }
+
+        /// <summary>Full pipeline + APK in one batch run (env HH_BAKE_QUALITY should be 'full').</summary>
+        public static void RunAndAndroid()
+        {
+            Run();
+            Android();
         }
     }
 }

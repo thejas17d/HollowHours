@@ -15,6 +15,7 @@ Shader "HollowHours/WetLit"
         [Normal][NoScaleOffset] _BumpMap("Normal Map", 2D) = "bump" {}
         _BumpScale("Normal Scale", Float) = 1
         [HDR] _EmissionColor("Emission", Color) = (0,0,0,1)
+        _EmissionGIScale("Emission Strength in Bake", Range(0, 8)) = 1
         [NoScaleOffset] _EmissionMap("Emission Map", 2D) = "white" {}
 
         [Header(Rain)]
@@ -28,7 +29,7 @@ Shader "HollowHours/WetLit"
         _StreakAmount("Running Water on Walls", Range(0, 1)) = 0.6
 
         [Header(Grime)]
-        _GrimeColor("Grime Tint (multiply)", Color) = (0.42, 0.38, 0.33, 1)
+        _GrimeColor("Grime Tint (multiply)", Color) = (0.58, 0.53, 0.47, 1)
         _GrimeAmount("Grime", Range(0, 2)) = 1
         _GrimeScale("Grime Noise Size (m)", Float) = 3
         _GroundGrime("Ground Dirt Band", Range(0, 1)) = 0.5
@@ -415,7 +416,7 @@ Shader "HollowHours/WetLit"
                 InitializeBRDFData(s.albedo, s.metallic, half3(0, 0, 0), s.smoothness, alpha, brdfData);
                 MetaInput metaInput = (MetaInput)0;
                 metaInput.Albedo = brdfData.diffuse + brdfData.specular * brdfData.roughness * 0.5;
-                metaInput.Emission = SampleEmission(input.uv, _EmissionColor.rgb, TEXTURE2D_ARGS(_EmissionMap, sampler_EmissionMap));
+                metaInput.Emission = SampleEmission(input.uv, _EmissionColor.rgb, TEXTURE2D_ARGS(_EmissionMap, sampler_EmissionMap)) * _EmissionGIScale;
             #ifdef EDITOR_VISUALIZATION
                 metaInput.VizUV = input.VizUV;
                 metaInput.LightCoord = input.LightCoord;

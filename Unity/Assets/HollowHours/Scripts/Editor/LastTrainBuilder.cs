@@ -130,7 +130,7 @@ namespace HollowHours.EditorTools
                         light.type = LightType.Rectangle;
                         var sz = L(l["size"]);
                         light.areaSize = new Vector2(F(sz[0]), F(sz[1]));
-                        light.intensity = 3.6f * F(l["intensity"]);
+                        light.intensity = 4.2f * F(l["intensity"]);
                         lg.transform.localRotation = Quaternion.Euler(90, 0, 0);   // emit downward, long side along the car
                     }
                     else
@@ -312,6 +312,7 @@ namespace HollowHours.EditorTools
                 ao = true, aoMaxDistance = 0.6f,
                 directSampleCount = 32, indirectSampleCount = 256, environmentSampleCount = 64,
                 maxBounces = 3, filteringMode = LightingSettings.FilterMode.Auto,
+                indirectScale = 1.6f, albedoBoost = 1.2f,   // bright, even commuter-car light: lift the ceiling/bounce
                 lightmapCompression = LightmapCompression.NormalQuality,
                 mixedBakeMode = MixedLightingMode.IndirectOnly,
             };
@@ -731,7 +732,7 @@ namespace HollowHours.EditorTools
             RenderSettings.skybox = sky;
             RenderSettings.sun = null;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.075f, 0.075f, 0.1f);       // city glow on the clouds
+            RenderSettings.ambientSkyColor = new Color(0.1f, 0.095f, 0.125f);       // city glow on the clouds
             RenderSettings.ambientEquatorColor = new Color(0.045f, 0.04f, 0.045f);
             RenderSettings.ambientGroundColor = new Color(0.015f, 0.014f, 0.016f);
             RenderSettings.fog = true;
@@ -752,7 +753,7 @@ namespace HollowHours.EditorTools
             AssetDatabase.CreateAsset(profile, profPath);
             var bloom = profile.Add<Bloom>(true); bloom.threshold.value = 0.85f; bloom.intensity.value = 1.1f; bloom.scatter.value = 0.72f; bloom.highQualityFiltering.value = false;
             var tone = profile.Add<Tonemapping>(true); tone.mode.value = TonemappingMode.ACES;
-            var ca = profile.Add<ColorAdjustments>(true); ca.postExposure.value = 0.9f; ca.contrast.value = 12f; ca.saturation.value = 8f; ca.colorFilter.value = new Color(0.97f, 0.98f, 1.0f);
+            var ca = profile.Add<ColorAdjustments>(true); ca.postExposure.value = 1.0f; ca.contrast.value = 4f; ca.saturation.value = 8f; ca.colorFilter.value = new Color(0.97f, 0.98f, 1.0f);
             var vig = profile.Add<Vignette>(true); vig.intensity.value = 0.32f; vig.smoothness.value = 0.45f;
             var grain = profile.Add<FilmGrain>(true); grain.type.value = FilmGrainLookup.Thin1; grain.intensity.value = 0.18f;
             var wb = profile.Add<WhiteBalance>(true); wb.temperature.value = -6f;

@@ -186,6 +186,7 @@ namespace HollowHours.World
             var inst = Instantiate(t, _liveRoot);
             inst.name = kind;
             inst.gameObject.SetActive(true);
+            inst.ApplyLighting();   // (OnEnable does this in play mode; explicit for editor screenshots)
             return inst;
         }
 

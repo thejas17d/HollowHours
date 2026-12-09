@@ -15,9 +15,7 @@ Material:
   - _EMISSION
   - _MASKMAP
   m_InvalidKeywords:
-  - _POWERAFFECTS_ON
   - _USEFOG_ON
-  - _WINDOWMASK_ON
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 1
   m_DoubleSidedGI: 0

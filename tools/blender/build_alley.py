@@ -794,11 +794,11 @@ def canopy(B, fr, u0, u1, z, depth, r):
     for uu in (u0 + 0.15, u1 - 0.15):
         tube(B, [fr.p(uu, z - 0.6, 0.01), fr.p(uu, z - 0.02, depth - 0.1)], 0.015, "M_steel_dark", sides=4)
     drip(fr.p(u0 + 0.05, z - 0.08, depth + 0.01), fr.p(u1 - 0.05, z - 0.08, depth + 0.01))
-    if r.random() < 0.6:
+    if r.random() < 0.85:
         for k in range(max(1, int((u1 - u0) / 1.4))):
             lu = u0 + (k + 0.5) * (u1 - u0) / max(1, int((u1 - u0) / 1.4))
             fr.box(B, lu - 0.07, lu + 0.07, z - 0.012, z, depth * 0.5 - 0.07, depth * 0.5 + 0.07, "M_steel_dark", faces={"bottom": ("M_lamp_warm", None)})
-            light("spot", fr.p(lu, z - 0.05, depth * 0.5), (1.0, 0.78, 0.5), 60, 5, spot_deg=90)
+            light("spot", fr.p(lu, z - 0.05, depth * 0.5), (1.0, 0.78, 0.5), 70, 5, spot_deg=90)
             light_cone(fr.p(lu, z - 0.02, depth * 0.5), z - 0.6, *frame_radii(fr, 0.6, min(0.32, depth * 0.45)), (1.0, 0.75, 0.45), 0.06, r_top=0.05, segs=12)
     decal(fr, u0, u1, z - 0.9, z, "streak", 0.5, o=0.006, r=r)
 
@@ -821,13 +821,18 @@ def awning(B, fr, u0, u1, z, r):
         for uu in (u0 + 0.02, u1 - 0.02):
             tube(B, [fr.p(uu, z - 0.75, 0.01), fr.p(uu, z - drop, dep)], 0.012, "M_steel_dark", sides=4)
     drip(fr.p(u0 + 0.05, z - drop - vh, dep + 0.01), fr.p(u1 - 0.05, z - drop - vh, dep + 0.01))
+    # small warm fixture under most awnings (shopfront light; keeps the street-level facades readable)
+    if DETAIL and (int(abs(u0) * 100) + int(z * 10)) % 10 < 8:
+        mid = (u0 + u1) / 2
+        fr.box(B, mid - 0.14, mid + 0.14, z - 0.3, z - 0.18, 0.0, 0.09, "M_steel_dark", faces={"bottom": ("M_lamp_warm", None), "front": ("M_lamp_warm", None)})
+        light("point", fr.p(mid, z - 0.32, 0.25), (1.0, 0.8, 0.55), 24, 4.0)
 
 def bracket_lamp(B, fr, u, z, r, color=(1.0, 0.72, 0.42), cone=True):
     tube(B, [fr.p(u, z, 0.0), fr.p(u, z + 0.12, 0.2), fr.p(u, z + 0.12, 0.42)], 0.015, "M_steel_dark", sides=4)
     c = fr.p(u, z + 0.02, 0.45)
     cylinder(B, c.x, c.y, z - 0.02, z + 0.1, 0.13, 0.05, "M_steel_dark", segs=10, caps=False)
     disc(B, (c.x, c.y, z - 0.015), (0, 0, -1), 0.12, "M_lamp_warm", segs=10)
-    light("spot", (c.x, c.y, z - 0.06), color, 70, 5, spot_deg=100)
+    light("spot", (c.x, c.y, z - 0.06), color, 80, 5, spot_deg=100)
     if cone:
         light_cone((c.x, c.y, z - 0.03), min(2.2, z - 0.45), *frame_radii(fr, 0.75, 0.4), color, 0.07, r_top=0.11, segs=14)
     decal(fr, u - 0.25, u + 0.25, z + 0.1, z + 0.7, "soot", 0.35, r=r)
@@ -839,7 +844,7 @@ def lantern(B, fr, u, v_top, r):
     cylinder(B, c.x, c.y, v_top - h, v_top, rad, rad, "M_signs", segs=12, caps=True, cap_mat="M_lantern_cap",
              rect=lr, rings=4, profile=lambda t: 0.72 + 0.28 * math.sin(math.pi * t))
     tube(B, [fr.p(u, v_top, 0.35), fr.p(u, v_top + 0.2, 0.35), fr.p(u, v_top + 0.2, 0.0)], 0.008, "M_wire")
-    light("point", (c.x, c.y, v_top - h / 2), (1.0, 0.32, 0.12), 16, 3.5)
+    light("point", (c.x, c.y, v_top - h / 2), (1.0, 0.32, 0.12), 22, 3.5)
 
 def fascia_sign(B, fr, u0, u1, z, r, lit=True):
     hr = rect(pick("hsign", r))
@@ -851,7 +856,7 @@ def fascia_sign(B, fr, u0, u1, z, r, lit=True):
     for uu in (su + 0.2, su + sw - 0.2):
         fr.box(B, uu - 0.03, uu + 0.03, z + 0.1, z + 0.16, 0.0, 0.04, "M_steel_dark")
     if lit:
-        light("point", fr.p(mid, z + 0.4, 0.8), sign_color(hr), 20, 4)
+        light("point", fr.p(mid, z + 0.4, 0.8), sign_color(hr), 28, 4.5)
     decal(fr, su, su + sw, z - 0.7, z, "rust" if r.random() < 0.4 else "streak", 0.45, r=r)
     return sh
 
@@ -866,7 +871,7 @@ def blade_sign(B, fr, uu, z0, sh, r):
         fr.box(B, uu - 0.025, uu + 0.025, z0 + k, z0 + k + 0.05, 0, o0, "M_steel_dark")
         if DETAIL:
             tube(B, [fr.p(uu, z0 + k - 0.35, 0.01), fr.p(uu, z0 + k, o0 * 0.9)], 0.012, "M_steel_dark", sides=4)
-    light("point", fr.p(uu, z0 + sh / 2, o0 + sw / 2), sign_color(vr), 16, 4)
+    light("point", fr.p(uu, z0 + sh / 2, o0 + sw / 2), sign_color(vr), 22, 4.5)
     decal(fr, uu - 0.12, uu + 0.12, z0 - 0.8, z0 + 0.3, "rust", 0.6, r=r)
 
 def balcony(B, fr, u0, u1, fz, r, kind):
@@ -1133,7 +1138,7 @@ def building(B, fr, u0, u1, style=None, shop=None, floors=None, depth=9.0, seed=
                     uu = pa + k * pw / 6
                     fr.box(B, uu - 0.012, uu + 0.012, 0.12, OH - 0.1, -0.18, -0.15, "M_wood")
                 fr.box(B, pa, pb, 0.9, 0.95, -0.18, -0.15, "M_wood")
-            light("point", fr.p(mid, 1.9, -1.9), (1.0, 0.6, 0.3), 45, 6)
+            light("point", fr.p(mid, 1.9, -1.5), (1.0, 0.6, 0.3), 60, 6.5)
             nr = rect(pick("noren", r))
             nw = min(ou1 - ou0, 1.5); nh = min(0.9, nw / ATLAS_ASPECT(nr))
             nu = mid - nw / 2
@@ -1165,7 +1170,7 @@ def building(B, fr, u0, u1, style=None, shop=None, floors=None, depth=9.0, seed=
                 for k in range(2):
                     lu = ou0 + (k + 1) * (ou1 - ou0) / 3
                     fr.box(B, lu - 0.6, lu + 0.6, OH + 0.27, OH + 0.3, -2.2, -1.9, "M_lamp_cool")
-                light("area", fr.p(mid, OH + 0.2, -1.6), (0.85, 0.93, 1.0), 30, 6)
+                light("area", fr.p(mid, OH + 0.2, -1.6), (0.85, 0.93, 1.0), 36, 6)
     # fascia sign / canopy / awning
     has_cover = False
     if shop != "shutter" or r.random() < 0.5:
@@ -1178,7 +1183,8 @@ def building(B, fr, u0, u1, style=None, shop=None, floors=None, depth=9.0, seed=
     if not has_cover and shop in ("dark", "glass") and r.random() < 0.6:
         awning(B, fr, ou0, ou1, OH + 0.05, r)
         has_cover = True
-    lamp_pending = DETAIL and not has_cover and shop != "shutter" and r.random() < 0.6
+    rr = r.random()   # the first building on each side always gets a lamp: lights the alley entrance / spawn area
+    lamp_pending = DETAIL and not has_cover and ((shop != "shutter" and rr < 0.6) or u0 < 1.0)
 
     # ---- upper floors
     reserved = None
@@ -1216,7 +1222,7 @@ def building(B, fr, u0, u1, style=None, shop=None, floors=None, depth=9.0, seed=
                 fr.bbox(B, mid - sw / 2, mid + sw / 2, fz + 0.3, fz + 0.3 + sh, 0.0, 0.12, "M_metal_painted", bev=0.01,
                         faces={"front": ("M_signs", hr)})
                 if r.random() < 0.5:
-                    light("point", fr.p(mid, fz + 0.5, 0.7), sign_color(hr), 8, 3)
+                    light("point", fr.p(mid, fz + 0.5, 0.7), sign_color(hr), 10, 3)
             if not reserved or f > 1:
                 if r.random() < 0.6:
                     ac_unit(B, fr, u0 + 0.1 if r.random() < 0.5 else u1 - 0.95, fz + 0.15, 0.0, r, bracket=True, pipe_to=fz + 1.9)
@@ -1581,7 +1587,7 @@ def vending(B, fr, u, r, which=None):
     fr.bbox(B, u + w * 0.6, u + w - 0.05, 0.75, 1.0, 0.02 + d, 0.02 + d + 0.04, "M_steel_dark", bev=0.008)
     fr.box(B, u + 0.07, u + w - 0.07, 0.12, 0.26, 0.02 + d - 0.02, 0.02 + d + 0.005, "M_black")
     fr.box(B, u - 0.003, u + 0.003, 0.2, h - 0.2, 0.1, d - 0.1, "M_steel_dark")
-    light("point", fr.p(u + w / 2, 1.25, d + 1.1), (0.85, 0.93, 1.0), 14, 3.5)
+    light("point", fr.p(u + w / 2, 1.25, d + 0.7), (0.85, 0.93, 1.0), 30, 4.5)
     for k in range(2 if r.random() < 0.7 else 0):   # recycle bins
         bu = u + w + 0.05 + k * 0.36
         fr.bbox(B, bu, bu + 0.32, 0, 0.75, 0.1, 0.42, "M_bin_blue", bev=0.015, wear=False)
@@ -1630,6 +1636,8 @@ def build():
             style, shop, stair = None, None, None
             if i == 1 and side == -1:
                 shop = "izakaya"
+            if i == 0 and side == 1:
+                shop = "glass"     # lit glass shopfront (coin laundry) at the spawn: the entrance must read
             # one or two external stairs to 2F bars, away from the spawn area at the alley start
             if stairs_done < 2 and u > 14 and w > 4.6 and R.random() < 0.45:
                 style, stair = "zakkyo", (u + 0.25, True)
@@ -1713,7 +1721,7 @@ def build():
             cylinder(fest, p.x, p.y, p.z - 0.42, p.z - 0.08, 0.13, 0.13, "M_signs", segs=10, caps=True, cap_mat="M_lantern_cap",
                      rect=lr, rings=3, profile=lambda t: 0.72 + 0.28 * math.sin(math.pi * t))
             tube(fest, [p, p - Vector((0, 0, 0.08))], 0.004, "M_wire", sides=3)
-        light("point", (0, pts[8].y, pts[8].z - 0.3), (1.0, 0.45, 0.2), 26, 5)
+        light("point", (0, pts[8].y, pts[8].z - 0.3), (1.0, 0.45, 0.2), 32, 5)
 
     # ---- props along both edges (skip spots under poles, stairs and the spawn area centre)
     rp = random.Random(SEED + 404)
@@ -1836,8 +1844,9 @@ def build():
             light("point", (cx, cy, hgt + 1.0), (1.0, 0.1, 0.05), 300, 3)
 
     # ---- fake wet-street reflections under bright point lights (URP has no SSR on mobile)
-    streaks = nb("NeonStreaks", linear_cols=True)
-    for l in LIGHTS:
+    # (now generated in Unity: HollowHours/WetReflection, view-dependent; see CityTestBuilder.BuildWetReflections)
+    streaks = None
+    for l in ([] if streaks is None else LIGHTS):
         x, y, z = l["pos"]
         if l["kind"] != "point" or z < 1.2 or z > 9 or l["power"] < 12:
             continue

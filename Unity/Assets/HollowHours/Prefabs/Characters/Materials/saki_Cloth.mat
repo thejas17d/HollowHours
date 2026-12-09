@@ -51,6 +51,8 @@ Material:
     - _Cutoff: 0.5
     - _DetailNormalScale: 0.35
     - _DetailTiling: 24
+    - _EyeGlint: 0
+    - _FlushStrength: 0.6
     - _HairExpPrimary: 160
     - _HairExpSecondary: 28
     - _HairShiftPrimary: 0.08
@@ -62,14 +64,15 @@ Material:
     - _OcclusionStrength: 1
     - _ScatterWidth: 0.55
     - _SheenStrength: 0.3
-    - _Smoothness: 1
+    - _Smoothness: 0.75
     - _SpecularLevel: 0.028
     - _UseDetail: 0
     - _UseNormalMap: 1
     - _WetDarken: 0.35
-    - _WetResponse: 0.75
+    - _WetResponse: 0.5
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _FlushColor: {r: 0.86, g: 0.41999996, b: 0.37999994, a: 1}
     - _HairSpecColor: {r: 0.85, g: 0.8, b: 0.75, a: 1}
     - _SSSColor: {r: 0.9, g: 0.31999996, b: 0.17999998, a: 1}
   m_BuildTextureStacks: []

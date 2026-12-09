@@ -75,7 +75,7 @@ MonoBehaviour:
   fppEyeSmoothing: 0.045
   bobAmount: 0.022
   bobRoll: 0.35
-  lookDownForward: 0.07
+  lookDownForward: 0.24
   spectatePivot: 1.45
   spectateDistance: 3
   modeBlendSeconds: 0.45

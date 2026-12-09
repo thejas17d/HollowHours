@@ -129,6 +129,34 @@ namespace HollowHours.EditorTools
             File.WriteAllText(path, sb.ToString());
         }
 
+        /// <summary>Is the camera inside geometry, or is there a wall between the player's head and the camera?</summary>
+        bool CameraClear(out string blocker)
+        {
+            blocker = null;
+            var cam = _rig.MainCamera.transform.position;
+            var player = _motor.transform;
+            Vector3 pivot = player.position + Vector3.up * Mathf.Min(1.45f, _motor.CurrentHeight * 0.85f);
+            foreach (var c in Physics.OverlapSphere(cam, 0.04f, ~0, QueryTriggerInteraction.Ignore))
+                if (!c.transform.IsChildOf(player)) { blocker = "inside " + c.name; return false; }
+            Vector3 d = cam - pivot;
+            foreach (var h in Physics.RaycastAll(pivot, d.normalized, d.magnitude, ~0, QueryTriggerInteraction.Ignore))
+                if (!h.collider.transform.IsChildOf(player)) { blocker = "behind " + h.collider.name; return false; }
+            return true;
+        }
+
+        /// <summary>First person: head renderers shadow-only, body renderers still drawn.</summary>
+        void CheckFppBody(string where)
+        {
+            var v = _motor.GetComponent<PlayerAvatar>().Visuals;
+            if (v == null) { Check(false, where + ": survivor visual present"); return; }
+            bool headHidden = v.HeadRenderers != null && v.HeadRenderers.Length > 0 &&
+                v.HeadRenderers.All(r => r == null || !r.enabled || r.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly);
+            bool bodyDrawn = v.BodyRenderers != null && v.BodyRenderers.Any(r => r != null && r.enabled && r.gameObject.activeInHierarchy &&
+                r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly);
+            Check(v.IsFirstPerson && headHidden, $"{where}: FPP head hidden ({v.HeadRenderers?.Length ?? 0} head renderers)");
+            Check(bodyDrawn, $"{where}: FPP body/limbs still rendered");
+        }
+
         Vector2 ScreenOf(RectTransform rt) => RectTransformUtility.WorldToScreenPoint(_rig.MainCamera, rt.TransformPoint(rt.rect.center));
 
         // ================================================================ graybox scenario
@@ -139,6 +167,7 @@ namespace HollowHours.EditorTools
             _fail.Clear();
             LogAssert.ignoreFailingMessages = true;
             SaveSettings();
+            PlayerBuilder.BuildTestScene(); // always test the current graybox (cheap, no prefabs touched)
             EditorSceneManager.OpenScene(PlayerBuilder.TestScenePath);
             yield return new EnterPlayMode();
             yield return SetupPlay();
@@ -163,6 +192,8 @@ namespace HollowHours.EditorTools
             var cam = _rig.MainCamera;
             Check(_motor.Grounded, "spawned grounded");
             Check((_motor.transform.position - Vector3.zero).magnitude < 0.2f, "spawned at SP_0");
+            var vis = _motor.GetComponent<PlayerAvatar>().Visuals;
+            Check(vis != null && vis.SurvivorId != "placeholder" && vis.Animator != null, $"real survivor spawned ({(vis != null ? vis.SurvivorId : "none")})");
             Shot("tpp_idle");
 
             // ---------------- run (touch joystick at full deflection)
@@ -344,9 +375,32 @@ namespace HollowHours.EditorTools
             Check(Mathf.Abs(Mathf.DeltaAngle(_motor.transform.eulerAngles.y, _rig.Yaw)) < 1f, "FPP body yaw follows the camera");
             Check(ReferenceEquals(_interactor.Current, lever), "Interactor finds the lever (FPP aim)");
             Shot("fpp_prompt");
-            _rig.SetLook(_rig.Yaw, 72f);
+            _rig.SetLook(_rig.Yaw, 80f);
             yield return Seconds(0.3f);
             Shot("fpp_lookdown_body");
+            CheckFppBody("graybox");
+            // body-relative speed caps (no foot sliding on back-pedal / strafe clips)
+            Teleport(new Vector3(0, 0, 30f), 0f, 4f);
+            yield return Frames(3);
+            foreach (var (stick, cap, label) in new[] { (new Vector2(0, -1), _motor.backSpeedCap, "back"), (new Vector2(1, 0), _motor.strafeSpeedCap, "strafe"), (new Vector2(-0.7071f, -0.7071f), 2.0f, "back_diag") })
+            {
+                Teleport(new Vector3(0, 0, 30f), 0f, 4f);
+                yield return Frames(2);
+                _sim.Move = stick;
+                float vm = 0f;
+                for (int i = 0; i < 30; i++) { yield return Frames(1); vm = Mathf.Max(vm, _motor.PlanarSpeed); }
+                _sim.Move = Vector2.zero;
+                Metric("fpp_" + label + "_speed", vm);
+                Check(vm <= cap + 0.08f && vm > cap * 0.7f, $"FPP {label} speed capped at ≈{cap:0.0} (got {vm:0.00})");
+                yield return Seconds(0.4f);
+            }
+            _sim.Move = new Vector2(0, -1); _sim.Sprint = true;
+            float vsb = 0f;
+            for (int i = 0; i < 30; i++) { yield return Frames(1); vsb = Mathf.Max(vsb, _motor.PlanarSpeed); }
+            _sim.Move = Vector2.zero; _sim.Sprint = false;
+            Metric("fpp_back_sprint_speed", vsb);
+            Check(vsb <= _motor.backSpeedCap + 0.08f, $"FPP sprint backwards still capped (got {vsb:0.00})");
+            yield return Seconds(0.4f);
             Teleport(new Vector3(0, 0, 0), 0f, 4f);
             _sim.Move = new Vector2(0, 1);
             yield return Seconds(0.8f);
@@ -416,6 +470,17 @@ namespace HollowHours.EditorTools
             menu.Close();
             yield return Seconds(0.3f);
             Check(hub.Enabled, "closing the menu re-enables input");
+            // settings-only entry point (Title screen)
+            Check(PauseMenu.OpenSettingsOnly(), "PauseMenu.OpenSettingsOnly() finds the menu");
+            yield return Seconds(0.5f);
+            Check(menu.IsOpen && menu.SettingsOnly && !menu.leaveButton.gameObject.activeSelf, "settings-only mode hides Leave");
+            Shot("ui_settings_only");
+            menu.Close();
+            yield return Seconds(0.4f);
+            menu.Open();
+            Check(menu.leaveButton.gameObject.activeSelf && !menu.SettingsOnly, "normal pause menu restores Leave");
+            menu.Close();
+            yield return Seconds(0.4f);
 
             // ---------------- spectate a remote player
             var other = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(PlayerBuilder.PlayerRootPath), new Vector3(3f, 0f, 33f), Quaternion.Euler(0, 200f, 0));
@@ -485,6 +550,22 @@ namespace HollowHours.EditorTools
             yield return Seconds(0.8f);
             Shot("tpp_face_lit");
             _rig.SetLook(_rig.Yaw - 165f, 6f);
+            yield return Seconds(0.6f);
+            // framing in the 4.4 m alley: face each wall and a diagonal; camera must stay clear
+            float baseYaw = _rig.Yaw;
+            int clear = 0;
+            foreach (float dy in new[] { 90f, -90f, 135f, -135f })
+            {
+                _rig.SetLook(baseYaw + dy, 8f);
+                yield return Seconds(0.8f);
+                bool ok = CameraClear(out string why);
+                if (ok) clear++; else Debug.LogWarning("[PlayerTest] alley camera blocked at yaw +" + dy + ": " + why);
+                if (dy == 90f) Shot("tpp_side_right");
+                if (dy == -135f) Shot("tpp_diag_back");
+            }
+            Check(clear == 4, $"alley: TPP camera clear of walls at 4 yaws ({clear}/4)");
+            _rig.SetLook(baseYaw, 6f);
+            yield return Seconds(0.5f);
             yield return Pulse(v => _sim.CrouchHeld = v);
             yield return Seconds(0.6f);
             Shot("tpp_crouch");
@@ -499,12 +580,94 @@ namespace HollowHours.EditorTools
             _rig.SetLook(_rig.Yaw, -35f);
             yield return Seconds(0.4f);
             Shot("fpp_lookup");
-            _rig.SetLook(_rig.Yaw, 70f);
+            _rig.SetLook(_rig.Yaw, 80f);
             yield return Seconds(0.4f);
             Shot("fpp_lookdown");
+            CheckFppBody("alley");
             yield return Pulse(v => _sim.CameraToggle = v);
             yield return Seconds(0.5f);
             Metric("player_z_after", _motor.transform.position.z);
+        }
+
+        // ================================================================ Last Train (2.6 m car)
+        [UnityTest, Timeout(1200000)]
+        public IEnumerator C_Train_Framing()
+        {
+            _prefix = "train_";
+            _fail.Clear();
+            LogAssert.ignoreFailingMessages = true;
+            const string scene = "Assets/HollowHours/Scenes/LastTrain.unity";
+            if (!File.Exists(scene)) Assert.Ignore("LastTrain scene missing");
+            SaveSettings();
+            EditorSceneManager.OpenScene(scene);
+            foreach (var mb in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include))
+                if (mb != null && (mb.GetType().Name == "DevAutoStart" || mb.GetType().Name == "SceneNet")) mb.enabled = false;
+            PlayerBuilder.AddOfflineSpawner();
+            yield return new EnterPlayMode();
+            yield return SetupPlay();
+            IEnumerator body = TrainBody();
+            while (true)
+            {
+                bool more;
+                try { more = body.MoveNext(); }
+                catch (Exception e) { _fail.Add("exception: " + e); Debug.LogException(e); break; }
+                if (!more) break;
+                yield return body.Current;
+            }
+            TeardownPlay();
+            WriteMetrics();
+            yield return new ExitPlayMode();
+            RestoreSettings();
+            Assert.IsEmpty(_fail, string.Join("\n", _fail));
+        }
+
+        IEnumerator TrainBody()
+        {
+            foreach (var ps in UnityEngine.Object.FindObjectsByType<ParticleSystem>()) ps.Simulate(1.0f, true, false);
+            yield return Seconds(0.5f);
+            Check(_motor.Grounded, "train: spawned grounded (on a car floor)");
+            Metric("ground", _motor.Platform != null ? 1 : 0);
+            Debug.Log("[PlayerTest] train ground = " + (_motor.Platform != null ? _motor.Platform.name : "none") + " at " + _motor.transform.position);
+            // which way does the car run? use the spawn's facing as 'along the car'
+            float along = _motor.transform.eulerAngles.y;
+            _rig.SetLook(along, 8f);
+            yield return Seconds(0.8f);
+            Shot("tpp_along");
+            int clear = 0, n = 0;
+            foreach (float dy in new[] { 0f, 90f, -90f, 180f, 45f, -135f })
+            {
+                _rig.SetLook(along + dy, 10f);
+                yield return Seconds(0.8f);
+                n++;
+                bool ok = CameraClear(out string why);
+                if (ok) clear++; else Debug.LogWarning("[PlayerTest] train camera blocked at yaw +" + dy + ": " + why);
+                Metric("cam_dist_yaw" + (int)dy, Vector3.Distance(_rig.MainCamera.transform.position, _motor.transform.position + Vector3.up * 1.5f));
+                if (dy == 90f) Shot("tpp_side");
+                if (dy == 180f) Shot("tpp_back");
+                if (dy == 45f) Shot("tpp_diag");
+            }
+            Check(clear == n, $"train: TPP camera clear of the car walls at {n} yaws ({clear}/{n})");
+            // walk down the car a little
+            _rig.SetLook(along, 6f);
+            _sim.Move = new Vector2(0, 0.5f);
+            yield return Seconds(1.5f);
+            _sim.Move = Vector2.zero;
+            yield return Seconds(0.4f);
+            Shot("tpp_walk");
+            Check(CameraClear(out string w2), "train: camera clear after walking (" + w2 + ")");
+            // first person
+            yield return Pulse(v => _sim.CameraToggle = v);
+            yield return Seconds(0.8f);
+            Shot("fpp_along");
+            _rig.SetLook(along + 90f, 0f);
+            yield return Seconds(0.5f);
+            Shot("fpp_side");
+            _rig.SetLook(along, 80f);
+            yield return Seconds(0.5f);
+            Shot("fpp_lookdown");
+            CheckFppBody("train");
+            yield return Pulse(v => _sim.CameraToggle = v);
+            yield return Seconds(0.5f);
         }
     }
 }

@@ -7,8 +7,18 @@ Run after build_survivors.py / convert_anims.py, before HollowHours.EditorTools.
   art/anim/fbx/*.fbx + art/anim/bvh/manifest.json                        -> Unity/Assets/HollowHours/Art/Animations/Mocap/
   Quaternius UAL1/UAL2 Unity FBX (from art/anim/dl/*.zip)               -> Unity/Assets/HollowHours/Art/Animations/UAL/
 Only changed files are copied (size + mtime), so Unity does not re-import untouched assets.
+
+Two maps are post-processed on the way (numpy + Pillow; re-done when the source or this script changes):
+  *_Skin_Mask.png  R = regional blood flush / thin skin (lips, cheeks, nose tip, ears) painted in the fixed MakeHuman
+                   body UV layout (replaces the albedo-redness guess, which tinted the whole body); A += lip gloss
+  *_Hair_Albedo.png alpha broken up along the strands (dark gaps between strands lose coverage) so hair cards read
+                   as strands instead of a solid shell; mio's heavy lashes (Face atlas) are thinned
+  *_Skin_Albedo.png the painted stubble/scalp area of the head is tinted to the hair colour, so the gaps between hair
+                   strands show dark roots instead of bare (orange-lit) skin
 """
 import os, sys, shutil, glob, zipfile
+import numpy as np
+from PIL import Image, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ART = os.path.join(ROOT, "art")
@@ -32,6 +42,127 @@ def put(src, dst):
     copied += 1
 
 
+SCRIPT_MTIME = os.stat(os.path.abspath(__file__)).st_mtime
+
+# Flush regions in the MakeHuman base-mesh UV layout (pixel coords of a 2048 skin map, image rows from the top;
+# the face is rotated: forehead at smaller x, chin at larger x). (cx, cy, radius_x, radius_y, weight)
+FLUSH_SPOTS = [
+    (1868, 1055, 30, 46, 0.80),   # lips
+    (1792, 950, 52, 46, 0.60),    # cheek
+    (1792, 1160, 52, 46, 0.60),   # cheek
+    (1786, 1055, 22, 20, 0.40),   # nose tip
+    (1740, 760, 60, 60, 0.55),    # ear
+    (1740, 1350, 60, 60, 0.55),   # ear
+    (1915, 1055, 40, 60, 0.18),   # chin
+]
+LIPS = FLUSH_SPOTS[0]
+
+
+def stale(src, dst):
+    return not os.path.exists(dst) or os.stat(dst).st_mtime < max(os.stat(src).st_mtime, SCRIPT_MTIME)
+
+
+def save_png(arr, dst):
+    global copied
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    Image.fromarray(np.clip(arr * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGBA").save(dst)
+    copied += 1
+
+
+def load(src):
+    return np.asarray(Image.open(src).convert("RGBA")).astype(np.float32) / 255.0
+
+
+def spots(h, w, sp):
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    out = np.zeros((h, w), np.float32)
+    for cx, cy, rx, ry, wt in sp:
+        f = w / 2048.0
+        d2 = ((xx - cx * f) / (rx * f)) ** 2 + ((yy - cy * f) / (ry * f)) ** 2
+        out = np.maximum(out, wt * np.exp(-1.6 * d2))
+    return out
+
+
+def put_skin_mask(src, dst):
+    global skipped
+    if not stale(src, dst):
+        skipped += 1
+        return
+    m = load(src)
+    h, w = m.shape[:2]
+    region = spots(h, w, FLUSH_SPOTS)
+    m[..., 0] = np.clip(np.maximum(region, m[..., 0] * 0.22), 0, 1)
+    m[..., 3] = np.clip(m[..., 3] + 0.2 * spots(h, w, [LIPS[:4] + (1.0,)]), 0, 0.8)
+    save_png(m, dst)
+
+
+def put_hair(src, dst):
+    global skipped
+    if not stale(src, dst):
+        skipped += 1
+        return
+    d = load(src)
+    lum = d[..., 0] * 0.2126 + d[..., 1] * 0.7152 + d[..., 2] * 0.0722
+    cov = d[..., 3] > 0.5
+    lo, mid = (np.percentile(lum[cov], [3, 50]) if cov.any() else (0.0, 0.2))
+    t = np.clip((lum - lo) / max(mid - lo, 1e-3), 0, 1)
+    # strands (at/above the median brightness) keep full coverage; the darker gaps between them get partial coverage
+    # (alpha-to-coverage) and the darkest drop below the clip threshold, so the shell reads as separate strands
+    d[..., 3] = d[..., 3] * (0.3 + 0.7 * t)
+    save_png(d, dst)
+
+
+def put_face(src, dst, lash_alpha):
+    global skipped
+    if lash_alpha >= 1.0:
+        return put(src, dst)
+    if not stale(src, dst):
+        skipped += 1
+        return
+    d = load(src)
+    A = d.shape[0]
+    r0, r1, x0 = A // 4, A // 2, A // 2          # lashes rect (512, 256, 512, 256) of the 1024 atlas = image rows 256..512
+    d[r0:r1, x0:, 3] *= lash_alpha
+    save_png(d, dst)
+
+
+LASH_ALPHA = {"mio": 0.72}
+
+
+def put_skin_albedo(src, dst, hair_src):
+    """Scalp = the head island's darker painted-stubble area (MakeHuman layout: head at x > 1290 of 2048), minus the
+    face features (eyes, nostrils, lips are dark too) and the flat background."""
+    global skipped
+    if not stale(src, dst) and not (os.path.exists(hair_src) and stale(hair_src, dst)):
+        skipped += 1
+        return
+    d = load(src)
+    h, w = d.shape[:2]
+    f = w / 2048.0
+    rgb = d[..., :3]
+    lum = rgb @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    blur = np.asarray(Image.fromarray((lum * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(10 * f))).astype(np.float32) / 255
+    face = float(np.median(lum[int(950 * f):int(1150 * f), int(1650 * f):int(1850 * f)]))
+    m = np.clip((face - 0.04 - blur) / 0.08, 0, 1)
+    m[:, :int(1290 * f)] = 0
+    m[int(780 * f):int(1330 * f), int(1630 * f):] = 0                     # face core: brows, eyes, nose, mouth
+    bg = rgb[int(5 * f), int(5 * f)]
+    # UV islands = not the flat canvas; worked at 1/4 size: close holes (pale skin can match the canvas), then erode
+    # so the tint stays off the island borders (seams)
+    island = Image.fromarray((np.abs(rgb - bg).sum(-1) >= 0.03).astype(np.uint8) * 255).resize((w // 4, h // 4), Image.BILINEAR)
+    island = island.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.MinFilter(9)).filter(ImageFilter.MinFilter(5))
+    island = np.asarray(island.resize((w, h), Image.BILINEAR)) > 127
+    m[~island] = 0
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    for ex, ey in ((1740, 760), (1740, 1350)):                               # ears
+        m[((xx - ex * f) ** 2 + (yy - ey * f) ** 2) < (95 * f) ** 2] = 0
+    m = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(6 * f))).astype(np.float32) / 255
+    hair = load(hair_src) if os.path.exists(hair_src) else None
+    col = np.median(hair[..., :3][hair[..., 3] > 0.5], axis=0) * 0.9 if hair is not None and (hair[..., 3] > 0.5).any()         else np.array([0.05, 0.04, 0.035], np.float32)
+    d[..., :3] = rgb * (1 - 0.85 * m[..., None]) + col[None, None, :] * 0.85 * m[..., None]
+    save_png(d, dst)
+
+
 def main():
     global copied, skipped
     exp = os.path.join(ART, "character", "export")
@@ -44,7 +175,18 @@ def main():
         put(fbx, os.path.join(out, name + ".fbx"))
         put(os.path.join(exp, name + ".json"), os.path.join(out, name + ".json"))
         for png in glob.glob(os.path.join(exp, name, "*.png")):
-            put(png, os.path.join(out, os.path.basename(png)))
+            base = os.path.basename(png)
+            dst = os.path.join(out, base)
+            if base.endswith("_Skin_Albedo.png"):
+                put_skin_albedo(png, dst, png.replace("_Skin_Albedo.png", "_Hair_Albedo.png"))
+            elif base.endswith("_Skin_Mask.png"):
+                put_skin_mask(png, dst)
+            elif base.endswith("_Hair_Albedo.png"):
+                put_hair(png, dst)
+            elif base.endswith("_Face_Albedo.png"):
+                put_face(png, dst, LASH_ALPHA.get(base.split("_")[0], 1.0))
+            else:
+                put(png, dst)
     anims = sorted(glob.glob(os.path.join(ART, "anim", "fbx", "*.fbx")))
     if not anims:
         sys.exit("no clips in art/anim/fbx - run prep_mocap.py and convert_anims.py first")

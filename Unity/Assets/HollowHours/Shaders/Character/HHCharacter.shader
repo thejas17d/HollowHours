@@ -32,18 +32,23 @@ Shader "HollowHours/Character"
         _ScatterWidth("Scatter Width", Range(0, 1)) = 0.55
         _CavityStrength("Cavity", Range(0, 1)) = 0.6
         _SpecularLevel("Specular F0", Range(0, 0.08)) = 0.028
+        _FlushColor("Flush Colour (cheeks/lips/ears)", Color) = (0.86, 0.42, 0.38, 1)
+        _FlushStrength("Flush Strength (x mask R)", Range(0, 2)) = 0.6
 
         [Header(Cloth)]
         _SheenStrength("Fabric Sheen", Range(0, 1)) = 0.25
 
         [Header(Hair)]
-        [Enum(V Strands, 0, U Strands, 1)] _HairStrandAxis("Strand Direction", Float) = 0
+        [Enum(V Strands, 0, U Strands, 1, Down The Head, 2)] _HairStrandAxis("Strand Direction", Float) = 2
         _HairSpecColor("Highlight Colour", Color) = (0.85, 0.8, 0.75, 1)
         _HairShiftPrimary("Primary Shift", Range(-1, 1)) = 0.08
         _HairShiftSecondary("Secondary Shift", Range(-1, 1)) = -0.12
         _HairExpPrimary("Primary Exponent", Range(1, 400)) = 160
         _HairExpSecondary("Secondary Exponent", Range(1, 200)) = 28
         _HairSpecStrength("Highlight Strength", Range(0, 2)) = 0.45
+
+        [Header(Eyes)]
+        _EyeGlint("Eye Catch-light (face parts)", Range(0, 4)) = 0
 
         [Header(Rain)]
         _WetResponse("Wet Response", Range(0, 1)) = 0.6
@@ -228,7 +233,8 @@ Shader "HollowHours/Character"
                 half k1 = pow(saturate(sqrt(max(0.0h, 1.0h - th1 * th1))), _HairExpPrimary * (1.0h + s.wet));
                 half k2 = pow(saturate(sqrt(max(0.0h, 1.0h - th2 * th2))), _HairExpSecondary);
                 half dirAtten = smoothstep(-1.0h, 0.0h, th1);
-                half3 spec = (k1 * _HairSpecColor.rgb + k2 * s.albedo * 0.7h) * dirAtten * _HairSpecStrength * (1.0h + s.wet);
+                half3 spec = (k1 * _HairSpecColor.rgb + k2 * s.albedo * 0.7h) * dirAtten * _HairSpecStrength * (1.0h + s.wet)
+                           * lerp(0.25h, 1.0h, s.cavity);
                 return radiance * (s.albedo * diff * (1.0h - brdf.reflectivity) + spec * saturate(NdotL + 0.25h));
             #else
                 half NdotL = saturate(dot(s.nSpec, L));
@@ -287,6 +293,9 @@ Shader "HollowHours/Character"
                 s.cavity = lerp(1.0h, saturate(mask.b * 2.0h), _CavityStrength);
                 s.occlusion = LerpWhiteTo(mask.g, _OcclusionStrength);
                 s.albedo *= lerp(1.0h, s.cavity, 0.35h);
+                // blood flush where the skin map is already redder (lips, cheeks, ears, knuckles): livelier, less waxy
+                half flush = saturate(mask.r * _FlushStrength);
+                s.albedo = lerp(s.albedo, s.albedo * _FlushColor.rgb * 1.7h, flush);
                 s.wet = rain * lerp(0.45h, 1.0h, upFacing);
                 s.smoothness = lerp(mask.a * _Smoothness, 0.8h, s.wet * 0.55h);
                 s.nDiff = normalize(lerp(s.nSpec, nGeom, 0.65h));
@@ -296,10 +305,18 @@ Shader "HollowHours/Character"
                 s.wet = rain;
                 s.albedo *= 1.0h - _WetDarken * s.wet;
                 s.smoothness = _Smoothness * 0.5h;
-                half3 strand = (_HairStrandAxis > 0.5h) ? tGeom : bGeom;
+                half3 strand = (_HairStrandAxis > 0.5h && _HairStrandAxis < 1.5h) ? tGeom : bGeom;
+                if (_HairStrandAxis > 1.5h)
+                {
+                    // strands fall down the head: object up projected on the surface -> the classic highlight band
+                    // round the head; the UV direction only breaks the tie on the crown where up ~ normal
+                    half3 up = normalize(mul((float3x3)UNITY_MATRIX_M, float3(0, 1, 0)));
+                    strand = (up - nGeom * dot(up, nGeom)) + strand * 0.05h;
+                }
                 s.tangent = normalize(strand - nGeom * dot(strand, nGeom));
                 half lum = dot(albedoAlpha.rgb, half3(0.3h, 0.59h, 0.11h));
-                s.shiftNoise = (frac(lum * 7.31h) - 0.5h) * 0.3h;
+                s.shiftNoise = (frac(lum * 7.31h) - 0.5h) * 0.5h;
+                s.cavity = saturate(lum * 3.0h);   // hair: strand mask (dark gaps between strands get no highlight)
             #else
                 s.metallic = mask.r * _Metallic;
                 s.occlusion = LerpWhiteTo(mask.g, _OcclusionStrength);
@@ -402,6 +419,19 @@ Shader "HollowHours/Character"
                 color += inputData.vertexLighting * brdf.diffuse;
             #endif
 
+            #if defined(_MODEL_CLOTH)
+                // wet-eye catch-light: a tiny highlight from a virtual light just above the camera, scaled by the
+                // local ambient so it never glows in a black room (eyes otherwise read dead under dim night light)
+                half eyeMask = saturate((mask.a - 0.8h) * 12.5h) * _EyeGlint;
+                if (eyeMask > 0.0h)
+                {
+                    half3 camUp = UNITY_MATRIX_V[1].xyz, camRight = UNITY_MATRIX_V[0].xyz;
+                    half3 Lg = normalize(inputData.viewDirectionWS + camUp * 0.35h - camRight * 0.2h);
+                    half glint = (half)HHC_GGX(0.06h, 0.0036h, s.nSpec, Lg, inputData.viewDirectionWS) * 0.04h;
+                    half amb = dot(inputData.bakedGI, half3(0.3h, 0.59h, 0.11h)) + dot(mainLight.color, half3(0.3h, 0.59h, 0.11h)) * 0.1h;
+                    color += eyeMask * glint * (0.1h + amb) * half3(0.95h, 0.97h, 1.0h);
+                }
+            #endif
             #if REAL_IS_HALF
                 color = min(color, HALF_MAX);
             #endif

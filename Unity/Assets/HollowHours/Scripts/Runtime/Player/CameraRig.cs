@@ -46,7 +46,7 @@ namespace HollowHours.Player
         public float bobAmount = 0.022f;
         public float bobRoll = 0.35f;
         [Tooltip("Looking down slides the eye forward a little so the body below is framed, not the collarbones.")]
-        public float lookDownForward = 0.07f;
+        public float lookDownForward = 0.24f;
 
         [Header("Spectate")]
         public float spectatePivot = 1.45f;
@@ -353,7 +353,7 @@ namespace HollowHours.Player
                 float roll = Mathf.Sin(ph) * bobRoll * _bobWeight * (animated ? 0.5f : 1f);
 
                 // looking down: slide forward so we see our body/feet instead of our collarbones
-                float down01 = Mathf.InverseLerp(20f, 75f, _pitch);
+                float down01 = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(15f, 70f, _pitch));
                 Vector3 fwd = yawQ * Vector3.forward;
                 eye += fwd * (lookDownForward * down01) + bob + Vector3.up * _dip;
 

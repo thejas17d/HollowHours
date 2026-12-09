@@ -34,6 +34,7 @@ CBUFFER_START(UnityPerMaterial)
     float _GroundHeight;
     float _RustAmount;
     float _VertexMasks;
+    float _EmissionGIScale;
 CBUFFER_END
 
 TEXTURE2D(_MaskMap);     SAMPLER(sampler_MaskMap);      // R metallic, G occlusion, B porosity, A smoothness
@@ -88,10 +89,10 @@ void HH_ApplyWeather(inout HHSurface s, float3 positionWS, half3 nGeom, half4 vc
     half heightAbove = (half)(positionWS.y - _GroundHeight);
     half groundBand = saturate(1.0h - heightAbove / 0.9h);
     groundBand *= groundBand;
-    half grime = m.r * _GrimeAmount * saturate(sm.r * 1.6h - 0.25h)
-               + _GroundGrime * groundBand * (0.4h + sm.r) * vertical
-               + streak * m.r * _GrimeAmount * 0.9h;
-    grime = saturate(grime);
+    half grime = m.r * _GrimeAmount * saturate(sm.r * 1.4h - 0.35h) * 0.75h
+               + _GroundGrime * groundBand * (0.3h + sm.r * 0.7h) * vertical
+               + streak * m.r * _GrimeAmount * 0.55h;
+    grime = saturate(grime) * 0.8h;
     s.albedo = lerp(s.albedo, s.albedo * _GrimeColor.rgb, grime);
     s.smoothness *= lerp(1.0h, 0.6h, grime);
     s.occlusion *= lerp(1.0h, 0.8h, grime * groundBand);
@@ -118,10 +119,10 @@ void HH_ApplyWeather(inout HHSurface s, float3 positionWS, half3 nGeom, half4 vc
     if (upward > 0.001h)
     {
         half field = SAMPLE_TEXTURE2D(_SurfaceMaps, sampler_SurfaceMaps, uvTop / max(_PuddleScale, 0.01)).b;
-        half p = field * 0.62h + m.g * 0.55h;
-        puddle = smoothstep(0.6h, 0.66h, p) * upward * _PuddleAmount * wetGlobal * exposure;
+        half p = field * 0.72h + m.g * 0.4h;
+        puddle = smoothstep(0.57h, 0.63h, p) * upward * _PuddleAmount * wetGlobal * exposure;
         // damp halo around standing water
-        wet = max(wet, smoothstep(0.52h, 0.6h, p) * upward * _PuddleAmount * wetGlobal * exposure);
+        wet = max(wet, smoothstep(0.48h, 0.57h, p) * upward * _PuddleAmount * wetGlobal * exposure);
     }
     if (!static_ && lowDetail < 0.5 && vertical > 0.3h && wet > 0.01h)
     {
@@ -131,11 +132,11 @@ void HH_ApplyWeather(inout HHSurface s, float3 positionWS, half3 nGeom, half4 vc
     }
 
     half porosity = s.porosity * _Porosity;
-    s.albedo *= 1.0h - porosity * 0.5h * saturate(wet * 1.25h);
+    s.albedo *= 1.0h - porosity * 0.32h * saturate(wet * 1.25h);
     s.smoothness = lerp(s.smoothness, max(s.smoothness, _WetSmoothness), saturate(wet * 1.2h) * (1.0h - s.metallic * 0.5h));
     s.albedo *= 1.0h - drips * 0.2h;
     s.smoothness = lerp(s.smoothness, 0.95h, drips);
-    s.albedo = lerp(s.albedo, s.albedo * 0.5h, puddle);
+    s.albedo = lerp(s.albedo, s.albedo * 0.6h, puddle);
     s.smoothness = lerp(s.smoothness, 0.97h, puddle);
     s.metallic = lerp(s.metallic, 0.0h, puddle);
     s.occlusion = lerp(s.occlusion, 1.0h, puddle * 0.5h);

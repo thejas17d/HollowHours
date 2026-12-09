@@ -472,17 +472,78 @@ namespace HollowHours.EditorTools
         static void InjectScene(string path, GameObject systems, GameObject playerNet, GameObject trial, bool soloCar3, bool requireTrainMarkers = false)
         {
             var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
-            if (requireTrainMarkers)
-            {
-                var train = GameObject.Find("Train");
-                bool ok = train != null && train.transform.Find("Car_1") != null && GameObject.Find("PlayerSpawns") != null;
-                if (!ok) { Log($"{path}: Train/Car_n or PlayerSpawns markers missing -> not injected"); return; }
-                if (UnityEngine.Object.FindAnyObjectByType<TrainWorld>() == null) Log($"WARNING {path}: no TrainWorld component (train owner)");
-            }
+            if (requireTrainMarkers && !ValidateTrainScene(path)) return;
             AddSceneNet(systems, playerNet, trial, soloCar3);
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
             Log($"injected SceneNet into {path} (trial={(trial != null ? trial.name : "none")}, spawns={(GameObject.Find("PlayerSpawns") != null)})");
+        }
+
+        /// <summary>
+        /// Checks an art train scene before injecting the trial. Hard requirements (else not injected, the greybox is used):
+        /// Train/Car_1..6 and PlayerSpawns/SP_0..1. Everything else is reported as a warning: the trial measures the
+        /// train axis and car fronts from the scene at runtime, so a train facing -z, rotated or re-spaced still plays.
+        /// </summary>
+        static bool ValidateTrainScene(string path)
+        {
+            var tw = UnityEngine.Object.FindAnyObjectByType<TrainWorld>();
+            var trainGo = GameObject.Find("Train");
+            var train = trainGo != null ? trainGo.transform : null;
+            var cars = new Transform[7];
+            for (int n = 1; n <= 6; n++)
+            {
+                cars[n] = tw != null ? tw.GetCar(n) : null;
+                if (cars[n] == null && train != null) cars[n] = train.Find("Car_" + n);
+            }
+            var spawns = GameObject.Find("PlayerSpawns");
+            var missing = new List<string>();
+            for (int n = 1; n <= 6; n++) if (cars[n] == null) missing.Add("Train/Car_" + n);
+            if (spawns == null) missing.Add("PlayerSpawns");
+            else for (int i = 0; i < 2; i++) if (spawns.transform.Find("SP_" + i) == null) missing.Add("PlayerSpawns/SP_" + i);
+            if (missing.Count > 0) { Log($"{path}: not injected (the build uses LastTrain_Greybox) - missing {string.Join(", ", missing)}"); return false; }
+
+            var warn = new List<string>();
+            if (tw == null) warn.Add("no TrainWorld component");
+            string[] ctrl = { "CTRL_Brake@1", "CTRL_Breaker@2", "CTRL_Brake2@4", "CTRL_Release_5@5", "CTRL_Release_6@6" };
+            foreach (var c in ctrl)
+            {
+                var parts = c.Split('@'); int n = int.Parse(parts[1]);
+                if (FindDeep(cars[n], parts[0]) == null) warn.Add($"{parts[0]} not under Car_{n}");
+            }
+            // layout: cars in order along one axis, ~carLength+gap apart
+            var fwd = cars[1].position - cars[2].position; fwd.y = 0f;
+            if (fwd.sqrMagnitude < 1f) warn.Add("Car_1 and Car_2 share a position");
+            else
+            {
+                fwd.Normalize();
+                float prev = 0f;
+                for (int n = 2; n <= 6; n++)
+                {
+                    float z = Vector3.Dot(cars[n].position - cars[1].position, fwd);
+                    float step = prev - z;
+                    if (step < 15f || step > 26f) warn.Add($"Car_{n - 1}->Car_{n} spacing {step:0.0} m (expected ~20.5)");
+                    prev = z;
+                }
+                float len = -prev + 20f;
+                for (int i = 0; i < 6; i++)
+                {
+                    var sp = spawns.transform.Find("SP_" + i);
+                    if (sp == null) continue;
+                    float z = Vector3.Dot(sp.position - cars[1].position, fwd);
+                    if (z > 0.5f || z < -len) warn.Add($"SP_{i} is outside the train (train z {z:0.0})");
+                }
+                Log($"{path}: train axis (car 6 -> car 1) = {fwd}, length {len:0} m");
+            }
+            foreach (var w in warn) Log($"WARNING {path}: {w}");
+            return true;
+        }
+
+        static Transform FindDeep(Transform root, string name)
+        {
+            if (root == null) return null;
+            if (root.name == name) return root;
+            foreach (Transform c in root) { var f = FindDeep(c, name); if (f != null) return f; }
+            return null;
         }
 
         // ================================================================== Title

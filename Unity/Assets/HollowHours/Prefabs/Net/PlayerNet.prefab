@@ -53,6 +53,10 @@ PrefabInstance:
       value: PlayerNet
       objectReference: {fileID: 0}
     - target: {fileID: 6239419256408970258, guid: 197fbbe22e1c3c44ebd7264275512940, type: 3}
+      propertyPath: catalog
+      value: 
+      objectReference: {fileID: 11400000, guid: 5651bc432ce0cf04e9c42c846463640d, type: 2}
+    - target: {fileID: 6239419256408970258, guid: 197fbbe22e1c3c44ebd7264275512940, type: 3}
       propertyPath: spawnDefaultOnStart
       value: 0
       objectReference: {fileID: 0}

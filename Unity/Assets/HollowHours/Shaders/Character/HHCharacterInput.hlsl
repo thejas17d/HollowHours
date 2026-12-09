@@ -1,8 +1,8 @@
 // Hollow Hours - shared inputs for HollowHours/Character (survivor skin, cloth, face and hair). Owner: character.
 // One CBUFFER for every pass -> SRP Batcher compatible. Texture packing (built by tools/blender/character/build_survivors.py):
 //   Cloth mask: R metallic, G AO, B wet absorption (how much the fabric soaks up rain), A smoothness
-//   Skin  mask: R redness / thin skin (more scattering), G baked AO, B cavity (0.5 = flat), A smoothness
-//   Face  mask: A smoothness (eyes glossy, brows/lashes matte), G = 1
+//   Skin  mask: R blood flush / thin skin: lips, cheeks, nose, ears (painted by pack_unity_character.py), G baked AO, B cavity (0.5 = flat), A smoothness
+//   Face  mask: A smoothness (eyes glossy, brows/lashes matte; A > 0.8 = eyeball -> catch-light), G = 1
 //   Hair: no mask (white); albedo alpha = strand coverage
 #ifndef HH_CHARACTER_INPUT_INCLUDED
 #define HH_CHARACTER_INPUT_INCLUDED
@@ -16,6 +16,7 @@ CBUFFER_START(UnityPerMaterial)
     half4 _BaseColor;
     half4 _SSSColor;
     half4 _HairSpecColor;
+    half4 _FlushColor;
     half _Cutoff;
     half _Metallic;
     half _Smoothness;
@@ -26,6 +27,7 @@ CBUFFER_START(UnityPerMaterial)
     half _ScatterWidth;
     half _CavityStrength;
     half _SpecularLevel;
+    half _FlushStrength;
     half _SheenStrength;
     half _HairStrandAxis;
     half _HairShiftPrimary;
@@ -35,6 +37,7 @@ CBUFFER_START(UnityPerMaterial)
     half _HairSpecStrength;
     half _WetResponse;
     half _WetDarken;
+    half _EyeGlint;
 CBUFFER_END
 
 TEXTURE2D(_MaskMap);         SAMPLER(sampler_MaskMap);

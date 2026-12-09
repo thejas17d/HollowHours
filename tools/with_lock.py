@@ -19,6 +19,28 @@ def pid_alive(pid):
     except Exception:
         return True
 
+def tool_running(name):
+    """True if a Unity/Blender process working on this checkout is still alive (even if its wrapper died)."""
+    exe = {"unity": "Unity.exe", "blender": "blender.exe"}.get(name)
+    if not exe:
+        return False
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command",
+            f"Get-CimInstance Win32_Process -Filter \"Name='{exe}'\" | ForEach-Object {{ $_.CommandLine }}"],
+            capture_output=True, text=True, timeout=60).stdout
+    except Exception:
+        return True
+    root = ROOT.replace("\\", "/").lower()
+    for line in out.splitlines():
+        l = line.replace("\\", "/").lower()
+        if not l.strip():
+            continue
+        if name == "unity" and ("-projectpath unity" in l or root + "/unity" in l):
+            return True
+        if name == "blender" and ("hollowhours" in l or "tools/" in l):
+            return True
+    return False
+
 def main():
     if "--" not in sys.argv or sys.argv.index("--") < 2:
         print(__doc__); sys.exit(2)
@@ -38,7 +60,7 @@ def main():
             except Exception:
                 pass
             age = time.time() - info.get("t", time.time())
-            if info and (not pid_alive(info.get("pid", 0)) or age > 3 * 3600 and not pid_alive(info.get("pid", 0))):
+            if info and not pid_alive(info.get("pid", 0)) and not tool_running(name):
                 print(f"[with_lock] removing stale lock {name} from {info}", flush=True)
                 shutil.rmtree(path, ignore_errors=True)
                 continue
