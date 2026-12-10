@@ -1,9 +1,11 @@
-# Hollow Hours — Net, game layer & Last Train (net owner)
+# Hollow Hours — Net, game layer & Last Train (loop owner since M3; was net)
+
+The session loop (hub → Lanterns → trial → dawn, Grace, red light, Seals codex, variants, Last Train tuning) is documented in **docs/LOOP.md**.
 
 ## What is where
 | Area | Files |
 |---|---|
-| Sessions (solo / LAN IP / online code) | `Scripts/Runtime/Net/SessionService.cs`, `NetSession.cs` (lobby list, ready, destination), `SceneFlow.cs` |
+| Sessions (solo / LAN IP / online code) | `Scripts/Runtime/Net/SessionService.cs`, `NetSession.cs` (lobby list, ready, mode: campaign / practice / free roam, mirrored Grace + Seals, host heartbeat), `SceneFlow.cs` |
 | Systems / boot | `Net/SystemsRoot.cs`, `Prefabs/Systems/Systems.prefab` (NetworkManager + UnityTransport + SessionService on the **root** — NGO forbids a nested NetworkManager; children: player owner's CameraRig (+InputHub), TouchHUD, net's GameHUD) |
 | Title + lobby | `Net/TitleScreen.cs`, `Scenes/Title.unity` (alley loaded additively behind it, slow camera drift) |
 | Gameplay scenes | `Net/SceneNet.cs` (spawns players at `PlayerSpawns/SP_n`, spawns the trial, late join), `Net/DevAutoStart.cs` (play any gameplay scene directly → solo host) |
@@ -11,16 +13,17 @@
 | Game layer | `Game/PlayerVitals.cs`, `ShadeController.cs`, `ReviveInteractable.cs`, `SaveSystem.cs` (Grace, Seals, JSON save), `GameHUD.cs`, `HudKit.cs` |
 | Trials | `Trials/TrialController.cs` (base), `LastTrainTrial.cs`, `LastTrainConfig.cs` (`Data/Trials/LastTrainConfig.asset`), `TrainControl.cs` |
 | Placeholders (only used if the player prefabs are missing) | `Net/DevMotor.cs`, `DevCameraRig.cs`, `DevInteractor.cs`, `Prefabs/Net/DevPlayerRoot.prefab` |
+| Loop (M3) | `Scripts/Runtime/Loop/`: `Campaign` (on the NetSession prefab), `TrialRegistry`, `Progression`, `TrialVariants`, `LoopConfig`, `LoopHUD`, `HubLanterns`, `RedLight`, `SealsCodex`, `LoopAudio`, `LoopArt`; assets in `Data/Loop/` |
 | Test driver | `Net/NetBot.cs`, `Net/NetLaunchArgs.cs`, `tools/net_smoke.py` |
 | Builder | `Scripts/Editor/Net/NetBuilder.cs` → `BuildAll()`, `BuildWindowsSmoke()`, `Screenshots()` |
 
-Rebuild: `HH_WHO=net python -I tools/with_lock.py unity -- "<Unity.exe>" -batchmode -quit -projectPath Unity -executeMethod HollowHours.EditorTools.NetBuilder.BuildAll -logFile logs/net_build.log`
+Rebuild: `HH_WHO=loop python -I tools/with_lock.py unity -- "<Unity.exe>" -batchmode -quit -projectPath Unity -executeMethod HollowHours.EditorTools.NetBuilder.BuildAll -logFile logs/net_build.log`
 
 ## How to play / test
-- **Solo:** Title → Play Solo → *Shibuya alley* or *Trial: Last Train*. Or open `LastTrain_Greybox` / `LastTrain` / `CityTest_Alley01` in the editor and press Play (DevAutoStart).
-- **Two phones on the same Wi-Fi:** phone A: Host → Local network (IP). The lobby shows `IP 192.168.x.y:7777`. Phone B: Join → type that IP → Join by IP. B taps Ready, A picks the destination and taps Start. (Some routers isolate Wi-Fi clients; a phone hotspot always works: the phone that shares the hotspot hosts.)
+- **Solo:** Title → Play Solo → *Begin the night* (campaign), *Practice* (any opened trial, nothing at stake) or *Shibuya alley* (free roam). Or open `LastTrain_Greybox` / `LastTrain` / `CityTest_Alley01` in the editor and press Play (DevAutoStart).
+- **Two phones on the same Wi-Fi:** phone A: Host → Local network (IP). The lobby shows `IP 192.168.x.y:7777`. Phone B: Join → type that IP → Join by IP. B taps Ready, A picks the mode (Begin the night / Practice / free roam) and taps Start. (Some routers isolate Wi-Fi clients; a phone hotspot always works: the phone that shares the hotspot hosts.)
 - **PC:** run two Windows builds (or Multiplayer Play Mode virtual players): host one, join the other with `127.0.0.1`.
-- **Automated:** `python -I tools/net_smoke.py` (needs the Windows smoke build: `-executeMethod HollowHours.EditorTools.NetBuilder.BuildWindowsSmoke`). Starts a headless host + client with `-hh-bot`, plays Last Train and checks the logs. Command-line switches: see `NetLaunchArgs.cs`.
+- **Automated:** `python -I tools/net_smoke.py` (needs the Windows smoke build: `-executeMethod HollowHours.EditorTools.NetBuilder.BuildWindowsSmoke`). Scenarios `full|death|solo` (practice runs of Last Train) and `loop|redlight` (campaign: hub → vote → trial → dawn; Grace 0 → red light → lost → begin again). Starts headless instances with `-hh-bot` and checks the logs for the expected lines. Command-line switches: see `NetLaunchArgs.cs`.
 
 ## Online room codes (Unity Gaming Services — free tier)
 The build works without this (Solo + LAN/IP). Online codes show *"Online room codes are not set up for this build yet"* until:

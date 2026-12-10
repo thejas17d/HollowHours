@@ -3,7 +3,8 @@
 //   Cloth mask: R metallic, G AO, B wet absorption (how much the fabric soaks up rain), A smoothness
 //   Skin  mask: R blood flush / thin skin: lips, cheeks, nose, ears (painted by pack_unity_character.py), G baked AO, B cavity (0.5 = flat), A smoothness
 //   Face  mask: A smoothness (eyes glossy, brows/lashes matte; A > 0.8 = eyeball -> catch-light), G = 1
-//   Hair: no mask (white); albedo alpha = strand coverage
+//   Hair: no mask (white); albedo alpha = strand coverage; optional vertex colours (_HairVertexColor): R occlusion,
+//         G per-card random (highlight shift), A coverage (soft hairline) - written by tools/blender/character/hair_cards.py
 #ifndef HH_CHARACTER_INPUT_INCLUDED
 #define HH_CHARACTER_INPUT_INCLUDED
 
@@ -35,6 +36,7 @@ CBUFFER_START(UnityPerMaterial)
     half _HairExpPrimary;
     half _HairExpSecondary;
     half _HairSpecStrength;
+    half _HairVertexColor;
     half _WetResponse;
     half _WetDarken;
     half _EyeGlint;

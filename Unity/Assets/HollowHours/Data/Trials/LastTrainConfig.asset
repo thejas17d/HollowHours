@@ -12,18 +12,22 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fbf2b7cd9a015a14db7a6ffd964b57e2, type: 3}
   m_Name: LastTrainConfig
   m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Trials.LastTrainConfig
-  startDistance: 9000
+  startDistance: 7200
   startSpeedKmh: 95
   runawayStepKmh: 1
-  runawayIntervalSeconds: 15
+  runawayIntervalSeconds: 8
   maxSpeedKmh: 125
   brakeDecel: 1.1
   wakeSeconds: 20
   breakerHoldSeconds: 3
-  sparkPeriod: 4
+  sparkPeriod: 4.5
   sparkBurst: 1
   sparkWarn: 0.5
   sparkGrace: 0.3
+  jamWindow: 6
+  jamSoloWait: 3
+  blackoutPeriod: 60
+  blackoutSeconds: 7
   releaseCountdown: 3
   separationStart: 0.4
   separationAccel: 0.45

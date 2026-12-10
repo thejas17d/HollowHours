@@ -47,7 +47,9 @@ ITCH = [  # (itch user, game slug, file-name filter, output name)
 ]
 
 STYLE100_URL = "https://zenodo.org/records/8127870/files/100STYLE.zip?download=1"
-STYLE100_PICK = ["Dataset_List.csv", "Frame_Cuts.csv", "Neutral/", "Crouched/", "InTheDark/"]
+STYLE100_PICK = ["Dataset_List.csv", "Frame_Cuts.csv", "Neutral/", "Crouched/", "InTheDark/",
+                 # wave 2: hunter (heavy / tactical walks) and survivor idles
+                 "Swat/", "Heavyset/", "Followed/", "Stiff/", "Angry/", "Proud/"]
 
 # CMU trials: subject_trial -> what we use it for
 CMU = {
@@ -59,6 +61,13 @@ CMU = {
     "81_07": "pull heavy object", "133_01": "walk crawl", "90_16": "fall on face",
     "07_01": "walk", "07_12": "brisk walk", "08_01": "walk", "16_15": "walk", "16_35": "run/jog", "02_03": "run/jog",
     "09_01": "run", "09_02": "run", "09_12": "walk forward, backward, sideways",
+    # wave 2 (hunter + survivor fixes)
+    "77_02": "standing", "77_03": "ready stance", "77_05": "look around with flashlight", "77_10": "careful run",
+    "77_25": "careful walk and search", "77_26": "careful walk and search", "77_27": "careful walk and search",
+    "77_28": "careful walk", "77_34": "creep and pause", "69_17": "turn in place", "69_19": "turn in place (other way)",
+    "02_07": "swordplay", "02_08": "swordplay", "02_09": "swordplay", "22_12": "stumbles into B", "90_17": "banana peel slip",
+    "139_02": "shifting weight", "139_26": "looking around", "140_06": "idle", "140_07": "idle", "113_21": "standing still",
+    "111_28": "standing still", "133_02": "walk crawl", "113_08": "lay down and get up", "16_15": "walk",
 }
 
 UA = {"User-Agent": "curl/8.9.0"}
@@ -92,8 +101,9 @@ class HttpFile(__import__("io").RawIOBase):
 def fetch_100style():
     import zipfile, io
     out = os.path.join(ADL, "100STYLE")
-    stamp = os.path.join(out, ".ok")
-    if os.path.exists(stamp):
+    have = lambda p: os.path.exists(os.path.join(out, ".ok_" + p.strip("/").replace(".", "_"))) or (
+        os.path.exists(os.path.join(out, ".ok")) and p in STYLE100_PICK[:5])
+    if all(have(p) for p in STYLE100_PICK):
         print("  have 100STYLE subset"); return
     z = zipfile.ZipFile(io.BufferedReader(HttpFile(STYLE100_URL), buffer_size=1 << 20))
     for info in z.infolist():
@@ -109,7 +119,8 @@ def fetch_100style():
                 f.write(src.read())
             os.replace(dst + ".part", dst)
             print("  got ", rel, info.file_size // 1024, "KB")
-    open(stamp, "w").close()
+    for p in STYLE100_PICK:
+        open(os.path.join(out, ".ok_" + p.strip("/").replace(".", "_")), "w").close()
 
 
 def fetch_cmu():

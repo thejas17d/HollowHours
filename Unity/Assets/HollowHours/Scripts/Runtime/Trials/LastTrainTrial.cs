@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using HollowHours.Core;
 using HollowHours.Game;
+using HollowHours.Loop;
 using HollowHours.Net;
 using HollowHours.World;
 using Unity.Netcode;
@@ -29,6 +30,32 @@ namespace HollowHours.Trials
         readonly NetworkVariable<byte> _brakeHeld = new NetworkVariable<byte>(0);   // bit0 cab, bit1 car 4
         readonly NetworkVariable<float> _brakeProgress = new NetworkVariable<float>(0f);
         readonly NetworkVariable<bool> _soloBrake = new NetworkVariable<bool>(false);
+        readonly NetworkVariable<double> _powerOnAt = new NetworkVariable<double>(0);
+
+        // ================================================================== variants (docs/LOOP.md "Variants")
+        public const string VJammed = "jammed_release", VBlackout = "blackout", VBreakerMoved = "breaker_moved";
+        readonly NetworkVariable<byte> _breakerCar = new NetworkVariable<byte>(2);
+        /// <summary>The car whose breaker restores the power (2, or 3/4 with the breaker_moved variant).</summary>
+        public int BreakerCar => _breakerCar.Value;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void RegisterVariants()
+        {
+            TrialVariants.Register("thread_02_last_train",
+                new TrialVariant(VJammed, "固着した解放ハンドル", "Jammed release handles",
+                    "解放ハンドルが固い。6秒以内に二人目が引けば外れる（一人なら3秒待ってもう一度）。",
+                    "The release handles stick: a second person must pull within 6 s (alone: pull again after 3 s)."),
+                new TrialVariant(VBlackout, "断続停電", "Rolling blackouts",
+                    "電源が戻ったあとも、60秒ごとに車内の明かりが7秒消える。",
+                    "After the power returns, the lights fail for 7 s every 60 s."),
+                new TrialVariant(VBreakerMoved, "別の配電盤", "The other breaker",
+                    "2号車の配電盤は死んでいる。生きている配電盤は3号車か4号車のどこか。",
+                    "Car 2's breaker is dead. The live one is in car 3 or car 4."));
+        }
+
+        readonly ulong[] _jamBy = { PlayerVitals.NoClient, PlayerVitals.NoClient };
+        readonly double[] _jamAt = new double[2];
+        bool _blackoutDark;
 
         public override string TrialId => "last_train";
         public override string TitleJP => "終電";
@@ -91,6 +118,7 @@ namespace HollowHours.Trials
         {
             FindMarkers();
             base.OnNetworkSpawn();
+            if (_breakerCar.Value >= 3) MoveBreaker(_breakerCar.Value);
             if (!IsServer)
             {
                 // late joiner: no wake fade if the run is already going
@@ -153,8 +181,49 @@ namespace HollowHours.Trials
 
         protected override string PhaseName(int phase) => ((P)phase).ToString();
 
+        /// <summary>breaker_moved: the live breaker (control + spark FX) sits in the same bay of car 3 or 4, in a plain cabinet; car 2's
+        /// cabinet stays as a dead decoy. Same local pose → same reach, same door-gap bay, on every peer (car synced at spawn).</summary>
+        void MoveBreaker(int car)
+        {
+            if (_breaker == null || _cars[2] == null || _cars[car] == null) return;
+            Transform Move(Transform t)
+            {
+                if (t == null) return null;
+                var local = _cars[2].InverseTransformPoint(t.position);
+                var rot = Quaternion.Inverse(_cars[2].rotation) * t.rotation;
+                t.SetParent(_cars[car], true);
+                t.position = _cars[car].TransformPoint(local);
+                t.rotation = _cars[car].rotation * rot;
+                return t;
+            }
+            var oldPos = _breaker.position;
+            Move(_breaker);
+            Move(_sparks);
+            var tw = TW;
+            if (tw != null && tw.sparksPoint != null && tw.sparksPoint != _sparks && tw.sparksPoint.IsChildOf(_cars[2])) Move(tw.sparksPoint);
+            if (tw != null && tw.sparks != null && tw.sparks.transform.IsChildOf(_cars[2])) Move(tw.sparks.transform);
+            // a plain grey cabinet behind the moved control, and a dead marker at the old one
+            var cab = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cab.name = "BreakerCabinet_Moved";
+            Destroy(cab.GetComponent<Collider>());
+            cab.transform.SetParent(_breaker, false);
+            cab.transform.localPosition = new Vector3(0, 0, -0.16f);
+            cab.transform.localScale = new Vector3(0.9f, 1.6f, 0.2f);
+            var r = cab.GetComponent<Renderer>();
+            if (r != null) r.material.color = new Color(0.16f, 0.17f, 0.18f);
+            var dead = new GameObject("CTRL_Breaker_Dead").transform;
+            dead.SetParent(_cars[2], true);
+            dead.position = oldPos;
+            dead.gameObject.AddComponent<DeadBreaker>().trial = this;
+            _deadBreaker = dead;
+            NetLog.Event("trial", $"variant breaker_moved: live breaker in car {car}");
+        }
+
+        Transform _deadBreaker;
+
         protected override void ServerBegin()
         {
+            if (HasVariant(VBreakerMoved)) _breakerCar.Value = (byte)Random.Range(3, 5);
             _distance.Value = NetLaunchArgs.Distance > 0 ? NetLaunchArgs.Distance : C.startDistance;
             _speed.Value = C.startSpeedKmh;
             _power.Value = false;
@@ -332,7 +401,9 @@ namespace HollowHours.Trials
         void EnterPower()
         {
             ServerSetPhase((int)P.Power);
-            ServerSetObjective("2号車の配電盤を復旧せよ — 火花の合間に長押し", "Restore power at the breaker in car 2 — hold it between the sparks.");
+            int bc = _breakerCar.Value;
+            if (bc == 2) ServerSetObjective("2号車の配電盤を復旧せよ — 火花の合間に長押し", "Restore power at the breaker in car 2 — hold it between the sparks.");
+            else ServerSetObjective("2号車の配電盤は死んでいる — 3号車か4号車の配電盤を探せ", "Car 2's breaker is dead. Find the live one in car 3 or car 4.");
         }
 
         void EnterBrake()
@@ -484,6 +555,7 @@ namespace HollowHours.Trials
             if (ServerNow - start < C.breakerHoldSeconds - 0.4) { NetLog.Event("trial", $"breaker completion from client{id} too early"); return; }
             if (!Near(id, _breaker, out _)) return;
             _power.Value = true;
+            _powerOnAt.Value = ServerNow;
             _breakerHolders.Clear();
             NetLog.Event("trial", $"POWER restored by client{id}");
             SayRpc(1);
@@ -502,6 +574,8 @@ namespace HollowHours.Trials
             ulong id = p.Receive.SenderClientId;
             var ctl = car == 6 ? _rel6 : _rel5;
             if (!Near(id, ctl, out _)) return;
+            bool due = (car == 6 && PhaseP == P.Uncouple6 && _release6At.Value <= 0) || (car == 5 && PhaseP == P.Uncouple5 && _release5At.Value <= 0);
+            if (due && HasVariant(VJammed) && !JamFreed(car == 6 ? 0 : 1, id)) return;
             if (car == 6 && PhaseP == P.Uncouple6 && _release6At.Value <= 0)
             {
                 _release6At.Value = ServerNow + C.releaseCountdown;
@@ -514,6 +588,34 @@ namespace HollowHours.Trials
                 ServerSetObjective("5号車から離れろ！", "Get out of car 5!");
                 NetLog.Event("trial", $"RELEASE 5 pulled by client{id}");
             }
+        }
+
+        /// <summary>Server (jammed variant): two different people pulling within jamWindow frees the handle; with nobody else
+        /// standing, the same person's second pull after jamSoloWait does (no softlock when alone).</summary>
+        bool JamFreed(int i, ulong id)
+        {
+            double now = ServerNow;
+            bool fresh = _jamBy[i] == PlayerVitals.NoClient || now - _jamAt[i] > C.jamWindow;
+            if (fresh)
+            {
+                _jamBy[i] = id; _jamAt[i] = now;
+                NetLog.Event("trial", $"release {(i == 0 ? 6 : 5)} JAMMED (first pull by client{id})");
+                JamRpc((byte)(i == 0 ? 6 : 5), PlayerVitals.CountAlive() <= 1);
+                return false;
+            }
+            if (_jamBy[i] != id) { NetLog.Event("trial", $"release {(i == 0 ? 6 : 5)} freed by a second pair of hands (client{id})"); return true; }
+            if (PlayerVitals.CountAlive() <= 1 && now - _jamAt[i] >= C.jamSoloWait - 0.3)
+            { NetLog.Event("trial", $"release {(i == 0 ? 6 : 5)} worked loose alone (client{id})"); return true; }
+            JamRpc((byte)(i == 0 ? 6 : 5), PlayerVitals.CountAlive() <= 1);
+            return false;
+        }
+
+        [Rpc(SendTo.ClientsAndHost)]
+        void JamRpc(byte car, bool alone)
+        {
+            TW?.PlayEvent("klaxon", car);
+            if (alone) GameHUD.Instance?.Toast($"{car}号車の解放ハンドルが固い — 少し待ってもう一度引け", $"Car {car}'s release handle is jammed. Wait a moment, then pull again.");
+            else GameHUD.Instance?.Toast($"{car}号車の解放ハンドルが固い — 二人目がすぐに引け", $"Car {car}'s release handle is jammed. A second person must pull it now.");
         }
 
         /// <summary>Server: a full hold ring ended while the partner holds the other brake → keep this end held a little longer.</summary>
@@ -641,6 +743,21 @@ namespace HollowHours.Trials
                 if (_power.Value) tw?.Flicker(1.2f);
             }
 
+            // rolling blackouts (variant): lights out 7 s of every 60 s once the power is back
+            bool dark = false;
+            if (_power.Value && _powerOnAt.Value > 0 && ph < P.Stopped && HasVariant(VBlackout))
+            {
+                double since = now - _powerOnAt.Value;
+                dark = since > 20.0 && (since % C.blackoutPeriod) >= C.blackoutPeriod - C.blackoutSeconds;
+            }
+            if (dark != _blackoutDark)
+            {
+                _blackoutDark = dark;
+                tw?.SetInteriorPower(!dark && _power.Value);
+                tw?.Flicker(dark ? 0.5f : 0.9f);
+                if (dark) Subtitles.Say("", "また停電だ。", "The lights are out again.", 2.5f);
+            }
+
             // countdown klaxon + car LCDs
             Countdown(6, _release6At.Value, now, ref _lastCountdown6);
             Countdown(5, _release5At.Value, now, ref _lastCountdown5);
@@ -699,16 +816,46 @@ namespace HollowHours.Trials
                         hud?.Flash(Color.white, 2.5f);
                         RigLink.Shake(2f, 1.2f);
                         AudioListener.volume = 0f;
+                        _crashMuted = true;
                         StartCoroutine(RestoreVolume(4f));
                     }
                     break;
             }
         }
 
+        bool _crashMuted;
+
+        protected override void ServerShiftTimers(double d)
+        {
+            if (_sparkOrigin.Value > 0) _sparkOrigin.Value += d;
+            if (_release6At.Value > 0) _release6At.Value += d;
+            if (_release5At.Value > 0) _release5At.Value += d;
+            _wakeBeat += d;
+            if (_endBeat > 0) _endBeat += d;
+            for (int i = 0; i < 2; i++) { if (_brakeStart[i] > 0) _brakeStart[i] += d; if (_brakeLatch[i] > 0) _brakeLatch[i] += d; }
+            var keys = new List<ulong>(_breakerHolders.Keys);
+            foreach (var k in keys) _breakerHolders[k] += d;
+            HollowHours.Net.NetLog.Event("trial", $"{TrialId}: timers shifted +{d:0.0}s after a host pause");
+        }
+
         System.Collections.IEnumerator RestoreVolume(float s)
         {
             yield return new WaitForSecondsRealtime(s);
+            UnmuteAfterCrash();
+        }
+
+        void UnmuteAfterCrash()
+        {
+            if (!_crashMuted) return;
+            _crashMuted = false;
             AudioListener.volume = GameSettings.MasterVolume;
+        }
+
+        // REVIEW R3: Retry / Lobby / Leave inside the 4 s crash silence destroys this object (and the coroutine): unmute here too.
+        public override void OnDestroy()
+        {
+            UnmuteAfterCrash();
+            base.OnDestroy();
         }
 
         void RefreshLcd(double now)
@@ -812,5 +959,20 @@ namespace HollowHours.Trials
         public double Release5At => _release5At.Value;
         public byte BrakeHeldMask => _brakeHeld.Value;
         public LastTrainConfig Config => C;
+    }
+
+    /// <summary>breaker_moved: car 2's cabinet still looks like the breaker, but it is dead. Tapping it says so and points onward.</summary>
+    public class DeadBreaker : MonoBehaviour, IInteractable
+    {
+        public LastTrainTrial trial;
+        public string Prompt => "Reset the breaker";
+        public string PromptJP => "配電盤を戻す";
+        public Transform InteractPoint => transform;
+        public float HoldSeconds => 0f;
+        public InteractAnim Anim => InteractAnim.PushHeavy;
+        public bool CanInteract(GameObject who) => trial != null && !trial.PowerOn && trial.PhaseP <= LastTrainTrial.P.Power;
+        public void Interact(GameObject who) =>
+            GameHUD.Instance?.Toast("この配電盤は焼け落ちている — 3号車か4号車を探せ", "This breaker is burnt out. Look in car 3 or car 4.", 3.5f);
+        public void OnHold(GameObject who, bool holding) { }
     }
 }

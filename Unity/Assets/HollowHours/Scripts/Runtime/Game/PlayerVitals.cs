@@ -25,6 +25,9 @@ namespace HollowHours.Game
         public float reviveHoldSeconds = 4f;
         public float deadToShadeSeconds = 3.5f;
         public float reviveReach = 2.6f;
+        [Tooltip("Alone (no teammate standing): the downed player may get up by themselves after this long; it uses the one revive.")]
+        public float selfReviveDelay = 4f;
+        public float selfReviveHoldSeconds = 3f;
 
         readonly NetworkVariable<VitalState> _state = new NetworkVariable<VitalState>(VitalState.Alive);
         readonly NetworkVariable<bool> _reviveUsed = new NetworkVariable<bool>(false);
@@ -33,6 +36,8 @@ namespace HollowHours.Game
         readonly NetworkVariable<ulong> _reviver = new NetworkVariable<ulong>(NoClient);
         readonly NetworkVariable<double> _reviveStart = new NetworkVariable<double>(0);
         readonly NetworkVariable<FixedString64Bytes> _cause = new NetworkVariable<FixedString64Bytes>();
+        readonly NetworkVariable<double> _doomAt = new NetworkVariable<double>(0);
+        readonly NetworkVariable<double> _downAt = new NetworkVariable<double>(0);
 
         double _deadAt;
         ulong _lastReviver = NoClient;
@@ -59,7 +64,26 @@ namespace HollowHours.Game
             }
         }
 
-        public float ReviveProgress => BeingRevived ? Mathf.Clamp01((float)((Now - _reviveStart.Value) / reviveHoldSeconds)) : 0f;
+        public float ReviveProgress => BeingRevived ? Mathf.Clamp01((float)((Now - _reviveStart.Value) / (SelfReviving ? selfReviveHoldSeconds : reviveHoldSeconds))) : 0f;
+
+        // ---- red light (Grace 0): server-set time of death; clients draw Loop.RedLight while it burns
+        /// <summary>Red light over this player (Grace ran out). Stays set after the death so clients can tell how they died.</summary>
+        public bool IsDoomed => _doomAt.Value > 0;
+        public double DoomAt => _doomAt.Value;
+        public float DoomRemaining => IsDoomed ? (float)Math.Max(0.0, _doomAt.Value - Now) : 0f;
+
+        // ---- self revive (nobody left standing to help)
+        public bool SelfReviving => BeingRevived && _reviver.Value == OwnerClientId;
+        /// <summary>Client check for the HUD: downed, no teammate standing, the short delay is over.</summary>
+        public bool CanSelfRevive => _state.Value == VitalState.Downed && !_reviveUsed.Value && !BeingRevived
+                                     && NoOtherStanding() && Now - _downAt.Value >= selfReviveDelay - 0.05;
+        public float SelfReviveIn => _state.Value == VitalState.Downed ? (float)Math.Max(0.0, _downAt.Value + selfReviveDelay - Now) : 0f;
+
+        bool NoOtherStanding()
+        {
+            foreach (var v in All) if (v != null && v != this && v.IsAlive) return false;
+            return true;
+        }
 
         public static PlayerVitals ForClient(ulong clientId)
         {
@@ -86,6 +110,7 @@ namespace HollowHours.Game
             All.Add(this);
             if (IsOwner) Local = this;
             _state.OnValueChanged += OnState;
+            if (IsServer) HollowHours.Net.SessionService.HostResumed += ServerShift;
         }
 
         public override void OnNetworkDespawn()
@@ -93,6 +118,7 @@ namespace HollowHours.Game
             All.Remove(this);
             if (Local == this) Local = null;
             _state.OnValueChanged -= OnState;
+            HollowHours.Net.SessionService.HostResumed -= ServerShift;
         }
 
         void OnState(VitalState prev, VitalState now)
@@ -113,6 +139,7 @@ namespace HollowHours.Game
             _bleedEnd.Value = Now + bleedOutSeconds;
             _bleedPaused.Value = -1f;
             _reviver.Value = NoClient;
+            _downAt.Value = Now;
             _state.Value = VitalState.Downed;
             HollowHours.Net.NetLog.Event("vitals", $"{Who} DOWNED cause='{cause}'");
         }
@@ -127,6 +154,24 @@ namespace HollowHours.Game
             _deadAt = Now;
             _state.Value = VitalState.Dead;
             HollowHours.Net.NetLog.Event("vitals", $"{Who} DEAD cause='{cause}'");
+        }
+
+        /// <summary>Red light: this player dies in <paramref name="seconds"/> unless already dead (Grace 0). Loop owner only.</summary>
+        public void ServerDoom(float seconds)
+        {
+            if (!IsServer || !IsAliveOrDowned || IsDoomed) return;
+            _doomAt.Value = Now + Math.Max(1f, seconds);
+            HollowHours.Net.NetLog.Event("vitals", $"{Who} DOOMED (red light, {seconds:0.0}s)");
+        }
+
+        /// <summary>Straight to Shade (a survivor already dead before this scene: watches only).</summary>
+        public void ServerSetShade(string cause)
+        {
+            if (!IsServer || _state.Value == VitalState.Shade) return;
+            _cause.Value = Trunc(cause);
+            _reviver.Value = NoClient;
+            _state.Value = VitalState.Shade;
+            HollowHours.Net.NetLog.Event("vitals", $"{Who} SHADE ({cause})");
         }
 
         public void ServerRevive()
@@ -149,14 +194,21 @@ namespace HollowHours.Game
         void Update()
         {
             if (!IsSpawned || !IsServer) return;
+            if (IsDoomed && IsAliveOrDowned && Now >= _doomAt.Value) { ServerKill("猶予が尽きた — Grace ran out"); return; }
             switch (_state.Value)
             {
                 case VitalState.Downed:
-                    if (BeingRevived)
+                    if (SelfReviving)
                     {
-                        var r = ForClient(_reviver.Value);
-                        if (r == null || !r.IsAlive || (r.transform.position - transform.position).magnitude > reviveReach + 0.6f)
-                            ServerCancelRevive();
+                        // someone got back on their feet: they can help instead
+                        if (!NoOtherStanding()) ServerCancelRevive();
+                        else if (Now - _reviveStart.Value >= selfReviveHoldSeconds + CompleteSlack) ServerRevive(); // Complete lost: the hold was never cancelled
+                    }
+                    else if (BeingRevived)
+                    {
+                        if (!ReviverValid(_reviver.Value)) ServerCancelRevive();
+                        // REVIEW R8: completion is also server-timed, so a lost/rejected Complete can't leave "being revived" stuck
+                        else if (Now - _reviveStart.Value >= reviveHoldSeconds + CompleteSlack) ServerRevive();
                     }
                     else if (Now >= _bleedEnd.Value) ServerKill("bled out");
                     break;
@@ -168,6 +220,27 @@ namespace HollowHours.Game
                     }
                     break;
             }
+        }
+
+        /// <summary>Seconds after the hold time the server completes a still-valid revive on its own.</summary>
+        const double CompleteSlack = 1.0;
+
+        bool ReviverValid(ulong who)
+        {
+            var r = ForClient(who);
+            return r != null && r != this && r.IsAlive && (r.transform.position - transform.position).magnitude <= reviveReach + 0.6f;
+        }
+
+        /// <summary>REVIEW R6: the host was backgrounded for <paramref name="d"/> s — keep every deadline where it was.</summary>
+        void ServerShift(double d)
+        {
+            if (!IsServer || !IsSpawned) return;
+            if (_bleedEnd.Value > 0) _bleedEnd.Value += d;
+            if (_reviveStart.Value > 0) _reviveStart.Value += d;
+            if (_doomAt.Value > 0 && IsAliveOrDowned) _doomAt.Value += d;
+            if (_downAt.Value > 0) _downAt.Value += d;
+            if (_deadAt > 0) _deadAt += d;
+            _lastReviveStart += d;
         }
 
         void ServerCancelRevive()
@@ -201,14 +274,39 @@ namespace HollowHours.Game
             if (_reviver.Value == p.Receive.SenderClientId) ServerCancelRevive();
         }
 
+        /// <summary>Owner, downed and alone: start / stop getting up by yourself (uses the one revive).</summary>
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        public void SelfReviveRpc(bool begin, RpcParams p = default)
+        {
+            ulong who = p.Receive.SenderClientId;
+            if (who != OwnerClientId || _state.Value != VitalState.Downed) return;
+            if (!begin) { if (SelfReviving) ServerCancelRevive(); return; }
+            if (BeingRevived || !NoOtherStanding() || Now - _downAt.Value < selfReviveDelay - 0.5) return;
+            _bleedPaused.Value = BleedRemaining;
+            _reviver.Value = who;
+            _reviveStart.Value = Now;
+            _lastReviver = who; _lastReviveStart = Now;
+            HollowHours.Net.NetLog.Event("vitals", $"{Who} getting up alone");
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        public void CompleteSelfReviveRpc(RpcParams p = default)
+        {
+            ulong who = p.Receive.SenderClientId;
+            if (who != OwnerClientId || _state.Value != VitalState.Downed || !SelfReviving) return;
+            if (Now - _reviveStart.Value < selfReviveHoldSeconds - 0.5) return;
+            HollowHours.Net.NetLog.Event("vitals", $"{Who} got up alone");
+            ServerRevive();
+        }
+
         [Rpc(SendTo.Server)]
         public void CompleteReviveRpc(RpcParams p = default)
         {
             ulong who = p.Receive.SenderClientId;
-            if (_state.Value != VitalState.Downed || _lastReviver != who) return;
-            if (Now - _lastReviveStart < reviveHoldSeconds - 0.5) return;
-            var r = ForClient(who);
-            if (r == null || !r.IsAlive) return;
+            if (_state.Value != VitalState.Downed || who == OwnerClientId) return;
+            // REVIEW R8: only the reviver whose hold is in progress, still in reach, after (most of) the hold time
+            if (!BeingRevived || _reviver.Value != who || !ReviverValid(who)) { if (BeingRevived && _reviver.Value == who) ServerCancelRevive(); return; }
+            if (Now - _reviveStart.Value < reviveHoldSeconds - 0.5) return; // early (lag): the server finishes it on time instead
             ServerRevive();
         }
     }

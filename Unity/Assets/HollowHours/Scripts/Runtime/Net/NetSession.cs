@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using HollowHours.Game;
+using HollowHours.Loop;
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
@@ -7,11 +10,17 @@ namespace HollowHours.Net
 {
     public struct LobbyMember : INetworkSerializable, IEquatable<LobbyMember>
     {
+        public const byte FlagShade = 1;   // this survivor is dead until dawn (red light or trial): spectates, cannot vote
+
         public ulong ClientId;
         public FixedString64Bytes Name;
         public int Survivor;
         public bool Ready;
         public int Slot;
+        public int Grace;      // mirrored from the player's own save (they report it)
+        public byte Flags;
+
+        public bool IsShade => (Flags & FlagShade) != 0;
 
         public void NetworkSerialize<T>(BufferSerializer<T> s) where T : IReaderWriter
         {
@@ -20,18 +29,22 @@ namespace HollowHours.Net
             s.SerializeValue(ref Survivor);
             s.SerializeValue(ref Ready);
             s.SerializeValue(ref Slot);
+            s.SerializeValue(ref Grace);
+            s.SerializeValue(ref Flags);
         }
 
-        public bool Equals(LobbyMember o) => ClientId == o.ClientId && Name.Equals(o.Name) && Survivor == o.Survivor && Ready == o.Ready && Slot == o.Slot;
+        public bool Equals(LobbyMember o) => ClientId == o.ClientId && Name.Equals(o.Name) && Survivor == o.Survivor && Ready == o.Ready
+                                             && Slot == o.Slot && Grace == o.Grace && Flags == o.Flags;
         public override bool Equals(object obj) => obj is LobbyMember m && Equals(m);
         public override int GetHashCode() => ClientId.GetHashCode();
     }
 
-    public enum Destination { Alley = 0, LastTrain = 1 }
+    /// <summary>Campaign = the night loop in the hub (Grace and Seals count). Practice = one trial or free roam, no progress.</summary>
+    public enum SessionMode : byte { Campaign = 0, Practice = 1 }
 
     /// <summary>
-    /// The room (persistent server-spawned NetworkObject, survives scene loads): members with name / survivor / ready / slot,
-    /// the host's chosen destination, and whether a game scene is running.
+    /// The room (persistent server-spawned NetworkObject, survives scene loads): members with name / survivor / ready / slot /
+    /// Grace, the host's chosen mode, and whether a game scene is running. The Campaign (Loop) component sits on the same object.
     /// </summary>
     public class NetSession : NetworkBehaviour
     {
@@ -39,18 +52,34 @@ namespace HollowHours.Net
         public static event Action Changed;
 
         public NetworkList<LobbyMember> Members;
-        public readonly NetworkVariable<Destination> Dest = new NetworkVariable<Destination>(Destination.LastTrain);
+        public readonly NetworkVariable<SessionMode> Mode = new NetworkVariable<SessionMode>(SessionMode.Campaign);
+        /// <summary>Practice: TrialDefinition id to play; empty = free roam in the hub district.</summary>
+        public readonly NetworkVariable<FixedString64Bytes> PracticeTrial = new NetworkVariable<FixedString64Bytes>();
         public readonly NetworkVariable<bool> InGame = new NetworkVariable<bool>(false);
         public readonly NetworkVariable<FixedString64Bytes> Address = new NetworkVariable<FixedString64Bytes>();
+        /// <summary>REVIEW R6: server heartbeat (bumped every 0.5 s). Clients show a banner when it stops — the host's app is
+        /// backgrounded (Android stops its loop) or its connection is failing.</summary>
+        public readonly NetworkVariable<int> Beat = new NetworkVariable<int>(0);
+        float _beatTimer, _lastBeatAt;
+        string _lastAddress = "";
+
+        /// <summary>Client: seconds since the host was last heard from (0 on the host).</summary>
+        public float HostSilentSeconds => IsServer || !IsSpawned ? 0f : Time.realtimeSinceStartup - _lastBeatAt;
+
+        /// <summary>Server only: every member's Seals (from the join payload and progress reports).</summary>
+        readonly Dictionary<ulong, HashSet<string>> _seals = new Dictionary<ulong, HashSet<string>>();
 
         void Awake() { Members = new NetworkList<LobbyMember>(); }
 
         public override void OnNetworkSpawn()
         {
+            _lastBeatAt = Time.realtimeSinceStartup;
+            Beat.OnValueChanged += (a, b) => _lastBeatAt = Time.realtimeSinceStartup;
             Instance = this;
             DontDestroyOnLoad(gameObject);
             Members.OnListChanged += _ => Changed?.Invoke();
-            Dest.OnValueChanged += (a, b) => Changed?.Invoke();
+            Mode.OnValueChanged += (a, b) => Changed?.Invoke();
+            PracticeTrial.OnValueChanged += (a, b) => Changed?.Invoke();
             InGame.OnValueChanged += (a, b) => Changed?.Invoke();
             if (IsServer)
             {
@@ -75,12 +104,16 @@ namespace HollowHours.Net
 
         void Update()
         {
-            // Online room codes arrive after the server started.
-            if (IsServer && SessionService.Instance != null)
+            if (!IsSpawned) return;
+            if (!IsServer) return;
+            // Online room codes arrive after the server started. (REVIEW G4: compare the cached string, not ToString() per frame)
+            if (SessionService.Instance != null)
             {
                 var code = SessionService.Instance.RoomCode ?? "";
-                if (Address.Value.ToString() != code) Address.Value = new FixedString64Bytes(code);
+                if (!ReferenceEquals(code, _lastAddress) && code != _lastAddress) { _lastAddress = code; Address.Value = new FixedString64Bytes(code); }
             }
+            _beatTimer += Time.unscaledDeltaTime;
+            if (_beatTimer >= 0.5f) { _beatTimer = 0f; Beat.Value = Beat.Value + 1; }
         }
 
         void ServerOnConnected(ulong id) => ServerAdd(id);
@@ -89,20 +122,26 @@ namespace HollowHours.Net
         {
             for (int i = Members.Count - 1; i >= 0; i--)
                 if (Members[i].ClientId == id) Members.RemoveAt(i);
+            _seals.Remove(id);
+            NetLog.Event("lobby", $"member client{id} left (members={Members.Count})");
         }
 
         void ServerAdd(ulong id)
         {
             if (IndexOf(id) >= 0) return;
-            var info = SessionService.Pending.TryGetValue(id, out var p) ? p : ("Survivor", 0);
+            var info = SessionService.Pending.TryGetValue(id, out var p) ? p : new SessionService.JoinInfo();
+            string name = string.IsNullOrEmpty(info.name) ? "Survivor" : info.name;
             int slot = 0;
             while (SlotTaken(slot)) slot++;
+            _seals[id] = new HashSet<string>(info.seals ?? Array.Empty<string>());
             Members.Add(new LobbyMember
             {
-                ClientId = id, Name = new FixedString64Bytes(info.Item1), Survivor = info.Item2,
+                ClientId = id, Name = new FixedString64Bytes(name), Survivor = info.survivor,
                 Ready = id == NetworkManager.ServerClientId, Slot = slot,
+                Grace = info.awaiting ? Grace.StartDays : Mathf.Max(0, info.grace),
+                Flags = 0,
             });
-            NetLog.Event("lobby", $"member client{id} '{info.Item1}' slot={slot}");
+            NetLog.Event("lobby", $"member client{id} '{name}' slot={slot} grace={Members[Members.Count - 1].Grace} seals={_seals[id].Count}");
         }
 
         bool SlotTaken(int slot)
@@ -133,6 +172,39 @@ namespace HollowHours.Net
             }
         }
 
+        public bool IsCampaign => Mode.Value == SessionMode.Campaign;
+
+        // ------------------------------------------------------------------ server helpers (loop)
+        /// <summary>Server: union of every member's Seals (what the group has reached).</summary>
+        public HashSet<string> ServerGroupSeals()
+        {
+            var u = new HashSet<string>();
+            foreach (var kv in _seals) if (IndexOf(kv.Key) >= 0) u.UnionWith(kv.Value);
+            return u;
+        }
+
+        public void ServerSetFlag(ulong id, byte flag, bool on)
+        {
+            int i = IndexOf(id);
+            if (i < 0) return;
+            var m = Members[i];
+            byte f = on ? (byte)(m.Flags | flag) : (byte)(m.Flags & ~flag);
+            if (f == m.Flags) return;
+            m.Flags = f; Members[i] = m;
+        }
+
+        public void ServerClearFlagAll(byte flag)
+        {
+            for (int i = 0; i < Members.Count; i++)
+            {
+                var m = Members[i];
+                if ((m.Flags & flag) == 0) continue;
+                m.Flags = (byte)(m.Flags & ~flag); Members[i] = m;
+            }
+        }
+
+        public static event Action<ulong> ProgressReported;
+
         // ------------------------------------------------------------------ requests
         [Rpc(SendTo.Server)]
         public void SetReadyRpc(bool ready, RpcParams p = default)
@@ -158,18 +230,53 @@ namespace HollowHours.Net
             var m = Members[i]; m.Name = new FixedString64Bytes(SessionService.Sanitize(name)); Members[i] = m;
         }
 
+        /// <summary>Any client: my Grace / Seals changed (after a result, at dawn, after a death).</summary>
+        public void ReportLocalProgress()
+        {
+            if (!IsSpawned) return;
+            var s = SaveSystem.Data;
+            ReportProgressRpc(s.graceDays, s.awaitingNewSurvivor, string.Join(",", s.seals));
+        }
+
         [Rpc(SendTo.Server)]
-        public void SetDestinationRpc(Destination d, RpcParams p = default)
+        void ReportProgressRpc(int grace, bool awaitingNewSurvivor, string sealsCsv, RpcParams p = default)
+        {
+            ulong id = p.Receive.SenderClientId;
+            int i = IndexOf(id);
+            if (i < 0) return;
+            var m = Members[i];
+            m.Grace = Mathf.Max(0, grace);
+            Members[i] = m;
+            var set = new HashSet<string>();
+            if (!string.IsNullOrEmpty(sealsCsv)) foreach (var x in sealsCsv.Split(',')) if (x.Length > 0) set.Add(x);
+            _seals[id] = set;
+            NetLog.Event("loop", $"progress client{id}: grace={m.Grace} awaitingNew={awaitingNewSurvivor} seals={set.Count}");
+            ProgressReported?.Invoke(id);
+        }
+
+        [Rpc(SendTo.Server)]
+        public void SetModeRpc(SessionMode mode, string practiceTrial, RpcParams p = default)
         {
             if (p.Receive.SenderClientId != NetworkManager.ServerClientId) return;
-            Dest.Value = d;
+            Mode.Value = mode;
+            PracticeTrial.Value = new FixedString64Bytes(practiceTrial ?? "");
         }
 
         [Rpc(SendTo.Server)]
         public void StartGameRpc(RpcParams p = default)
         {
             if (p.Receive.SenderClientId != NetworkManager.ServerClientId || InGame.Value) return;
-            SceneFlow.ServerLoad(SceneFlow.SceneFor(Dest.Value));
+            ServerStart();
+        }
+
+        /// <summary>Server: leave the lobby for the chosen mode (campaign hub, a practice trial, or free roam).</summary>
+        public void ServerStart()
+        {
+            if (!IsServer) return;
+            var c = Campaign.Instance;
+            if (c == null) { NetLog.Warn("no Campaign on the NetSession; loading the hub"); SceneFlow.ServerLoad(SceneFlow.Hub); return; }
+            if (Mode.Value == SessionMode.Campaign) c.ServerStartCampaign();
+            else c.ServerStartPractice(PracticeTrial.Value.ToString());
         }
     }
 }

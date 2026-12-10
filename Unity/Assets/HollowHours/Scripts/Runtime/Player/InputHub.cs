@@ -164,6 +164,7 @@ namespace HollowHours.Player
             _moveFinger = _lookFinger = NoFinger;
             for (int i = 0; i < ButtonCount; i++) _buttonFinger[i] = NoFinger;
             _lookAccumPx = Vector2.zero; _rimTime = 0;
+            JoystickValue = Vector2.zero; JoystickSprinting = false;   // R2: no stuck run after focus loss
         }
 
         void Update()

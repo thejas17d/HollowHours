@@ -8,6 +8,10 @@ namespace HollowHours.Character
     /// no colliders, no rigidbody. The root is at the feet, +Z forward, metres.
     /// The player owner finds the Animator through this, the camera rig uses EyeAnchor for first person,
     /// and SetFirstPerson hides the head parts (they still cast shadows) so the camera can sit in the head.
+    /// Hands: the controller's fingers-only "Hands" layer holds relaxed / gripping / flat finger poses (the mocap has no
+    /// finger data); this drives its HandGrip parameter from the Action / UpperBody state tags ("Grip" = hold the handle,
+    /// "Fingers" = the clip has its own finger animation, the layer fades out). An optional LODGroup (remote players far
+    /// away use LOD1) is pinned to LOD0 in first person.
     /// All references are filled by CharacterBuilder (editor); the getters fall back to a search if missing.
     /// </summary>
     [DisallowMultipleComponent]
@@ -33,6 +37,11 @@ namespace HollowHours.Character
         int _paramsChecked; // 0 unknown, 1 has Speed + Fidget, 2 not
         static readonly int P_Speed = Animator.StringToHash("Speed");
         static readonly int P_Fidget = Animator.StringToHash("Fidget");
+        static readonly int P_HandGrip = Animator.StringToHash("HandGrip");
+        static readonly int T_Grip = Animator.StringToHash("Grip");
+        static readonly int T_Fingers = Animator.StringToHash("Fingers");
+        int _handsLayer = -2, _actionLayer = -1, _upperLayer = -1;
+        float _grip, _handsWeight = 1f;
 
         public string SurvivorId => survivorId;
         public float Height => height;
@@ -96,6 +105,7 @@ namespace HollowHours.Character
 
         void Update()
         {
+            UpdateHands(Time.deltaTime);
             if (!idleFidgets || _firstPerson || !_visible) return;
             var a = Animator;
             if (a == null || !a.isActiveAndEnabled || a.runtimeAnimatorController == null) return;
@@ -119,6 +129,37 @@ namespace HollowHours.Character
             else _idleTime = 0f;
         }
 
+        /// <summary>Finger layer upkeep (called every frame from Update; public so editor tools can step it).</summary>
+        public void UpdateHands(float dt)
+        {
+            var a = Animator;
+            if (a == null || a.runtimeAnimatorController == null || (Application.isPlaying && !a.isActiveAndEnabled)) return;
+            if (_handsLayer == -2)
+            {
+                _handsLayer = a.GetLayerIndex("Hands");
+                _actionLayer = a.GetLayerIndex("Action");
+                _upperLayer = a.GetLayerIndex("UpperBody");
+                bool has = false;
+                foreach (var p in a.parameters) if (p.nameHash == P_HandGrip) has = true;
+                if (!has) _handsLayer = -1;
+            }
+            if (_handsLayer < 0) return;
+            bool grip = false, authored = false;
+            for (int i = 0; i < 2; i++)
+            {
+                int l = i == 0 ? _actionLayer : _upperLayer;
+                if (l < 0) continue;
+                var st = a.IsInTransition(l) ? a.GetNextAnimatorStateInfo(l) : a.GetCurrentAnimatorStateInfo(l);
+                if (st.tagHash == T_Grip) grip = true;
+                if (st.tagHash == T_Fingers) authored = true;
+            }
+            float k = 1f - Mathf.Exp(-dt * 10f);
+            _grip = Mathf.Lerp(_grip, grip ? 1f : 0f, k);
+            _handsWeight = Mathf.Lerp(_handsWeight, authored ? 0f : 1f, k);
+            a.SetFloat(P_HandGrip, _grip);
+            a.SetLayerWeight(_handsLayer, _handsWeight);
+        }
+
         /// <summary>
         /// First person: head/hair/eyes/brows/lashes render ShadowsOnly (you keep your shadow and see your own
         /// arms and legs). Third person: everything renders normally.
@@ -134,6 +175,8 @@ namespace HollowHours.Character
             if (a != null) a.cullingMode = fpp ? AnimatorCullingMode.AlwaysAnimate : AnimatorCullingMode.CullUpdateTransforms;
             foreach (var r in bodyRenderers)
                 if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = fpp;
+            var lod = GetComponent<LODGroup>();
+            if (lod != null) lod.ForceLOD(fpp ? 0 : -1);
         }
 
         /// <summary>Shade / spectator: hide (true = show) every renderer of the survivor, shadows included.</summary>

@@ -25,6 +25,23 @@ namespace HollowHours.Net
         public string versionText = "M1+M2 dev build";
 
         static bool _argsConsumed;
+        /// <summary>True while the Title loads its additive backdrop: gameplay-scene bootstraps in it must stay inert (REVIEW R1).</summary>
+        public static bool LoadingBackdrop { get; private set; }
+
+        /// <summary>REVIEW R1: is <paramref name="s"/> a scene that only decorates the Title (loaded additively, not active)?
+        /// Gameplay bootstraps (SceneNet, DevAutoStart) call this before doing anything.</summary>
+        public static bool IsBackdrop(Scene s)
+        {
+            if (!s.IsValid()) return false;
+            if (_backdrop.IsValid() && s == _backdrop) return true;
+            // during the additive load (Awake/Start run before the coroutine resumes): only while no session is running,
+            // so a gameplay scene loaded by NGO is never mistaken for the backdrop
+            var nm = NetworkManager.Singleton;
+            return LoadingBackdrop && (nm == null || !nm.IsListening) && s.name == _backdropName && s != SceneManager.GetActiveScene();
+        }
+
+        static Scene _backdrop;
+        static string _backdropName = "";
 
         Canvas _canvas;
         RectTransform _left, _right;
@@ -34,7 +51,7 @@ namespace HollowHours.Net
 
         // lobby widgets
         HText _lobbyAddress, _lobbyHint, _lobbyPlayers, _lobbyDest;
-        Button _btnReady, _btnStart, _btnDestAlley, _btnDestTrain;
+        Button _btnReady, _btnStart, _btnDestAlley, _btnDestTrain, _btnPractice;
         // join
         InputField _codeField, _ipField;
         // survivor
@@ -51,6 +68,7 @@ namespace HollowHours.Net
 
         IEnumerator Start()
         {
+            AudioListener.volume = HollowHours.Core.GameSettings.MasterVolume; // REVIEW R3: never stay muted from a trial crash
             SystemsRoot.Ensure(systemsPrefab);
             RigLink.SetCameraEnabled(false);
             RigLink.InputEnabled = false;
@@ -71,8 +89,16 @@ namespace HollowHours.Net
             AutoFromArgs();
         }
 
+        static void OnBackdropLoaded(Scene s, LoadSceneMode mode)
+        {
+            if (mode != LoadSceneMode.Additive || s.name != _backdropName) return;
+            _backdrop = s;
+            SceneManager.sceneLoaded -= OnBackdropLoaded;
+        }
+
         void OnDestroy()
         {
+            // keep OnBackdropLoaded subscribed: a backdrop load still in flight must still be recognised (it unsubscribes itself)
             NetSession.Changed -= RefreshLobby;
             if (SessionService.Instance != null) SessionService.Instance.Changed -= RefreshStatus;
             RigLink.SetCameraEnabled(true);
@@ -83,11 +109,18 @@ namespace HollowHours.Net
         {
             if (string.IsNullOrEmpty(backdropScene) || !Application.CanStreamedLevelBeLoaded(backdropScene)) yield break;
             if (SceneManager.GetSceneByName(backdropScene).isLoaded) yield break;
+            LoadingBackdrop = true;
+            _backdropName = backdropScene;
+            // the additive load's scene handle, recorded before any Start runs in it (sceneLoaded fires after Awake, before Start)
+            SceneManager.sceneLoaded -= OnBackdropLoaded;
+            SceneManager.sceneLoaded += OnBackdropLoaded;
             var op = SceneManager.LoadSceneAsync(backdropScene, LoadSceneMode.Additive);
-            if (op == null) yield break;
-            while (!op.isDone) yield return null;
+            if (op == null) { LoadingBackdrop = false; yield break; }
+            try { while (!op.isDone) yield return null; }
+            finally { LoadingBackdrop = false; }
             var sc = SceneManager.GetSceneByName(backdropScene);
             if (!sc.IsValid()) yield break;
+            _backdrop = sc;
             var legacy = Refl.T("HollowHours.MobileFirstPersonController");
             var perf = Refl.T("HollowHours.PerfHUD");
             foreach (var root in sc.GetRootGameObjects())
@@ -154,20 +187,18 @@ namespace HollowHours.Net
             if (NetSession.Instance != null) { NetSession.Instance.SetReadyRpc(true); NetLog.Event("lobby", "auto ready"); }
         }
 
-        Destination ArgDest()
-        {
-            var d = (NetLaunchArgs.Dest ?? "").ToLowerInvariant();
-            return d == "alley" ? Destination.Alley : Destination.LastTrain;
-        }
-
-        /// <summary>Host: start the chosen destination now.</summary>
+        /// <summary>Host: start the chosen mode now (-hh-loop = campaign; -hh-dest = practice of that destination).</summary>
         void HostStart()
         {
             var s = NetSession.Instance;
             var nm = NetworkManager.Singleton;
             if (s == null || nm == null || !nm.IsServer) return;
-            if (NetLaunchArgs.Any && !string.IsNullOrEmpty(NetLaunchArgs.Dest)) s.Dest.Value = ArgDest();
-            SceneFlow.ServerLoad(SceneFlow.SceneFor(s.Dest.Value));
+            if (NetLaunchArgs.Any)
+            {
+                if (NetLaunchArgs.Loop) s.Mode.Value = SessionMode.Campaign;
+                else if (!string.IsNullOrEmpty(NetLaunchArgs.Dest)) { s.Mode.Value = SessionMode.Practice; s.PracticeTrial.Value = new Unity.Collections.FixedString64Bytes(NetLaunchArgs.Dest); }
+            }
+            s.ServerStart();
         }
 
         // ================================================================== UI build
@@ -298,6 +329,7 @@ namespace HollowHours.Net
             Btn(p, "部屋を作る", "Host", () => Show("host"), new Vector2(0, y)); y -= step;
             Btn(p, "部屋に入る", "Join", () => Show("join"), new Vector2(0, y)); y -= step;
             Btn(p, "サバイバー", "Survivor", () => { _survivorReturn = "main"; Show("survivor"); }, new Vector2(0, y)); y -= step;
+            Btn(p, "印", "Seals", HollowHours.Loop.SealsCodex.Open, new Vector2(0, y)); y -= step;
             Btn(p, "設定", "Settings", OpenSettings, new Vector2(0, y)); y -= step;
             Btn(p, "クレジット", "Credits", () => Show("credits"), new Vector2(0, y)); y -= step;
             if (!Application.isMobilePlatform) Btn(p, "終了", "Quit", Application.Quit, new Vector2(0, y));
@@ -307,18 +339,48 @@ namespace HollowHours.Net
         {
             var p = Panel("solo");
             Heading(p, "ひとりで", "Play Solo");
-            Body(p, "Info", "Choose where to go. You can play every trial alone; it is designed for 2–6 players.", new Vector2(0, -130), new Vector2(1300, 80));
-            Btn(p, "渋谷の路地（自由探索）", "Shibuya alley — free roam", () => StartSolo(Destination.Alley), new Vector2(0, -230), new Vector2(760, 110));
-            Btn(p, "試練：終電", "Trial: Last Train", () => StartSolo(Destination.LastTrain), new Vector2(0, -360), new Vector2(760, 110), true);
-            Btn(p, "戻る", "Back", ShowMain, new Vector2(0, -520), new Vector2(300, 90));
+            Body(p, "Info", "The night: wake in the alley, choose a Lantern at nightfall, live to the next dawn. Grace and Seals count.\nPractice: any trial you have opened, no Grace or Seals at stake.", new Vector2(0, -130), new Vector2(1400, 80));
+            Btn(p, "夜を始める", "Begin the night", () => StartSolo(SessionMode.Campaign, ""), new Vector2(0, -250), new Vector2(760, 110), true);
+            Btn(p, "練習", "Practice a trial", () => { BuildPractice(); Show("practice"); }, new Vector2(0, -380), new Vector2(760, 110));
+            Btn(p, "渋谷の路地（自由探索）", "Shibuya alley — free roam", () => StartSolo(SessionMode.Practice, ""), new Vector2(0, -510), new Vector2(760, 110));
+            Btn(p, "戻る", "Back", ShowMain, new Vector2(0, -660), new Vector2(300, 90));
         }
 
-        void StartSolo(Destination d)
+        /// <summary>Practice list: every registered, playable trial the local save has opened (story order).</summary>
+        void BuildPractice()
+        {
+            if (_practicePanel != null) Destroy(_practicePanel.gameObject);
+            var p = Panel("practice");
+            _practicePanel = p;
+            Heading(p, "練習", "Practice");
+            Body(p, "Info", "No Grace or Seals at stake. Trials open as the story reaches them.", new Vector2(0, -130), new Vector2(1300, 50));
+            var seals = new HashSet<string>(SaveSystem.Data.seals);
+            float y = -220;
+            int shown = 0;
+            foreach (var d in HollowHours.Loop.TrialRegistry.All)
+            {
+                if (d == null || !HollowHours.Loop.TrialRegistry.IsPlayable(d) || shown >= 6) continue;
+                bool open = HollowHours.Loop.Progression.IsUnlocked(d, seals) || seals.Contains(d.Id);
+                string id = d.Id;
+                var b = Btn(p, open ? $"{d.TitleJP}  {HollowHours.Loop.HouseInfo.JP(d.House)}{HollowHours.Loop.HouseInfo.Roman(d.Rank)}" : "？？？",
+                            open ? $"{d.TitleEN} — {d.House} {HollowHours.Loop.HouseInfo.Roman(d.Rank)}" : $"Locked — chapter {HollowHours.Loop.Progression.ChapterOf(d)}",
+                            () => StartSolo(SessionMode.Practice, id), new Vector2(0, y), new Vector2(760, 96), shown == 0);
+                b.interactable = open;
+                y -= 108; shown++;
+            }
+            if (shown == 0) Body(p, "None", "No trials are registered yet.", new Vector2(0, -230), new Vector2(1300, 50));
+            Btn(p, "戻る", "Back", () => Show("solo"), new Vector2(0, -680), new Vector2(300, 90));
+        }
+
+        RectTransform _practicePanel;
+
+        void StartSolo(SessionMode mode, string practiceTrial)
         {
             var ss = SessionService.Instance;
             if (ss == null || !ss.StartSolo()) return;
-            NetSession.Instance.Dest.Value = d;
-            SceneFlow.ServerLoad(SceneFlow.SceneFor(d));
+            NetSession.Instance.Mode.Value = mode;
+            NetSession.Instance.PracticeTrial.Value = new Unity.Collections.FixedString64Bytes(practiceTrial ?? "");
+            NetSession.Instance.ServerStart();
         }
 
         void BuildHost()
@@ -377,12 +439,26 @@ namespace HollowHours.Net
             _lobbyPlayers = Body(p, "Players", "", new Vector2(0, -250), new Vector2(900, 330), 30);
             _lobbyDest = Body(p, "Dest", "", new Vector2(0, -590), new Vector2(1300, 40), 24);
             _lobbyDest.color = HudKit.InkDim;
-            _btnDestAlley = Btn(p, "渋谷の路地（自由探索）", "Alley — free roam", () => NetSession.Instance?.SetDestinationRpc(Destination.Alley), new Vector2(940, -250), new Vector2(480, 100));
-            _btnDestTrain = Btn(p, "試練：終電", "Trial: Last Train", () => NetSession.Instance?.SetDestinationRpc(Destination.LastTrain), new Vector2(940, -365), new Vector2(480, 100));
+            _btnDestTrain = Btn(p, "夜を始める", "Begin the night", () => NetSession.Instance?.SetModeRpc(SessionMode.Campaign, ""), new Vector2(940, -250), new Vector2(480, 100));
+            _btnDestAlley = Btn(p, "渋谷の路地（自由探索）", "Alley — free roam", () => NetSession.Instance?.SetModeRpc(SessionMode.Practice, ""), new Vector2(940, -365), new Vector2(480, 100));
+            _btnPractice = Btn(p, "練習：試練を選ぶ", "Practice — pick a trial", CyclePractice, new Vector2(940, -480), new Vector2(480, 100));
             _btnReady = Btn(p, "準備完了", "Ready", ToggleReady, new Vector2(0, -650), new Vector2(340, 100), true);
             _btnStart = Btn(p, "出発", "Start", () => NetSession.Instance?.StartGameRpc(), new Vector2(0, -650), new Vector2(340, 100), true);
             Btn(p, "サバイバー", "Survivor", () => { _survivorReturn = "lobby"; Show("survivor"); }, new Vector2(370, -650), new Vector2(300, 100));
             Btn(p, "退出", "Leave", () => SessionService.Instance?.Leave("lobby leave"), new Vector2(700, -650), new Vector2(260, 100));
+        }
+
+        /// <summary>Host: practice mode, stepping through the playable trials (registry order).</summary>
+        void CyclePractice()
+        {
+            var s = NetSession.Instance;
+            if (s == null) return;
+            var ids = new List<string>();
+            foreach (var d in HollowHours.Loop.TrialRegistry.All) if (d != null && HollowHours.Loop.TrialRegistry.IsPlayable(d)) ids.Add(d.Id);
+            if (ids.Count == 0) return;
+            string cur = s.Mode.Value == SessionMode.Practice ? s.PracticeTrial.Value.ToString() : "";
+            int i = ids.IndexOf(cur);
+            s.SetModeRpc(SessionMode.Practice, ids[(i + 1) % ids.Count]);
         }
 
         void ToggleReady()
@@ -422,16 +498,21 @@ namespace HollowHours.Net
             }
             _lobbyPlayers.text = sb.ToString();
             bool isHost = nm.IsHost;
-            string dest = s.Dest.Value == Destination.Alley ? "渋谷の路地（自由探索）  Shibuya alley — free roam" : "試練：終電  Trial: Last Train";
+            string pt = s.PracticeTrial.Value.ToString();
+            var pdef = HollowHours.Loop.TrialRegistry.Find(pt);
+            string dest = s.Mode.Value == SessionMode.Campaign ? "夜を始める  Begin the night (Grace and Seals count)"
+                        : pdef != null ? $"練習：{pdef.TitleJP}  Practice: {pdef.TitleEN} (nothing at stake)"
+                        : "渋谷の路地（自由探索）  Shibuya alley — free roam";
             _lobbyDest.text = "行き先  Destination:  " + dest + (isHost ? "" : "   (the host chooses)");
-            _btnDestAlley.gameObject.SetActive(isHost); _btnDestTrain.gameObject.SetActive(isHost);
+            _btnDestAlley.gameObject.SetActive(isHost); _btnDestTrain.gameObject.SetActive(isHost); _btnPractice.gameObject.SetActive(isHost);
             _btnStart.gameObject.SetActive(isHost); _btnReady.gameObject.SetActive(!isHost);
             _btnStart.interactable = s.AllReady && !s.InGame.Value;
             HudKit.SetButtonText(_btnStart, s.AllReady ? "出発" : "全員の準備を待っています", s.AllReady ? "Start" : "Waiting for players");
             if (s.TryGet(nm.LocalClientId, out var mine))
                 HudKit.SetButtonText(_btnReady, mine.Ready ? "準備完了 ✓" : "準備完了", mine.Ready ? "Ready ✓" : "Ready");
-            Highlight(_btnDestAlley, s.Dest.Value == Destination.Alley);
-            Highlight(_btnDestTrain, s.Dest.Value == Destination.LastTrain);
+            Highlight(_btnDestAlley, s.Mode.Value == SessionMode.Practice && pdef == null);
+            Highlight(_btnPractice, s.Mode.Value == SessionMode.Practice && pdef != null);
+            Highlight(_btnDestTrain, s.Mode.Value == SessionMode.Campaign);
         }
 
         static void Highlight(Button b, bool on)
@@ -581,7 +662,7 @@ namespace HollowHours.Net
             if (id == "main" || id == "solo" || id == "host" || id == "join") SetStatus(SessionService.Instance != null ? SessionService.Instance.Status : "");
         }
 
-        static bool IsLeftMenuVisible(string id) => id == "main" || id == "solo" || id == "host" || id == "join" || id == "settings" || id == "credits";
+        static bool IsLeftMenuVisible(string id) => id == "main" || id == "solo" || id == "practice" || id == "host" || id == "join" || id == "settings" || id == "credits";
 
         void SetStatus(string s) { if (_status != null) _status.text = s ?? ""; }
 

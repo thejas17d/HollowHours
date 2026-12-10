@@ -4,7 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using HollowHours.Character;
+using HollowHours.Core;
 using HollowHours.Game;
+using HollowHours.Loop;
 using HollowHours.Net;
 using HollowHours.Trials;
 using HollowHours.World;
@@ -53,6 +55,8 @@ namespace HollowHours.EditorTools
         const string GreyboxPath = Root + "/Scenes/LastTrain_Greybox.unity";
         const string AlleyPath = Root + "/Scenes/CityTest_Alley01.unity";
         const string LastTrainPath = Root + "/Scenes/LastTrain.unity";
+        const string DataLoopDir = Root + "/Data/Loop";
+        const string LastTrainDefPath = DataTrialsDir + "/thread_02_last_train.asset";
 
         static void Log(string m) => Debug.Log("[NetBuilder] " + m);
 
@@ -62,12 +66,16 @@ namespace HollowHours.EditorTools
             var t0 = DateTime.Now;
             Folders();
             var config = BuildConfig();
+            BuildLastTrainDefinition();
+            var registry = RefreshTrialRegistry();
+            var loopConfig = BuildLoopConfig();
+            var loopArt = BuildLoopArt();
             var dev = BuildDevPlayer();
             var playerNet = BuildPlayerNet(dev);
-            var session = BuildNetSession();
+            var session = BuildNetSession(loopConfig);
             var trial = BuildTrialPrefab(config);
             var list = BuildPrefabList(playerNet, session, trial);
-            var systems = BuildSystems(list, playerNet, session);
+            var systems = BuildSystems(list, playerNet, session, registry, loopConfig, loopArt);
             BuildGreybox(systems, playerNet, trial);
             BuildTitle(systems);
             if (File.Exists(AlleyPath)) InjectScene(AlleyPath, systems, playerNet, null, false);
@@ -79,7 +87,7 @@ namespace HollowHours.EditorTools
 
         static void Folders()
         {
-            foreach (var d in new[] { Root + "/Prefabs", NetDir, TrialsDir, GreyMatDir, SystemsDir, Root + "/Data", DataTrialsDir, Root + "/Scenes" })
+            foreach (var d in new[] { Root + "/Prefabs", NetDir, TrialsDir, GreyMatDir, SystemsDir, Root + "/Data", DataTrialsDir, DataLoopDir, Root + "/Scenes" })
                 if (!AssetDatabase.IsValidFolder(d))
                 {
                     var parent = Path.GetDirectoryName(d).Replace('\\', '/');
@@ -97,6 +105,105 @@ namespace HollowHours.EditorTools
                 AssetDatabase.CreateAsset(c, ConfigPath);
                 Log("created " + ConfigPath);
             }
+            // M3 human tuning (docs/LOOP.md "Last Train tuning"); re-applied so older assets pick it up.
+            if (c.startDistance != 7200f || c.runawayIntervalSeconds != 8f || c.sparkPeriod != 4.5f)
+            {
+                Log($"LastTrainConfig retuned: startDistance {c.startDistance}->7200, runaway every {c.runawayIntervalSeconds}->8 s, sparkPeriod {c.sparkPeriod}->4.5 s");
+                c.startDistance = 7200f; c.runawayIntervalSeconds = 8f; c.sparkPeriod = 4.5f;
+                EditorUtility.SetDirty(c);
+            }
+            return c;
+        }
+
+        // ================================================================== loop assets (M3)
+        /// <summary>Last Train's TrialDefinition (Thread II, story order 1 = chapter 1 "Blackout").</summary>
+        static TrialDefinition BuildLastTrainDefinition()
+        {
+            var d = AssetDatabase.LoadAssetAtPath<TrialDefinition>(LastTrainDefPath);
+            bool created = d == null;
+            if (created) { d = ScriptableObject.CreateInstance<TrialDefinition>(); AssetDatabase.CreateAsset(d, LastTrainDefPath); }
+            d.Id = SceneFlow.LastTrainId;
+            d.House = House.Thread;
+            d.Rank = 2;
+            d.TitleJP = "終電";
+            d.TitleEN = "Last Train";
+            d.BlurbEN = "The last train out of Shibuya will not stop. Restore the power, cut the dead weight loose, and brake before the end of the line.";
+            d.BlurbJP = "渋谷発の終電が止まらない。電源を戻し、重い車両を切り離し、終点の前でブレーキをかけろ。";
+            d.ScenePath = LastTrainPath;
+            d.MinPlayers = 1; d.MaxPlayers = 6;
+            d.StoryPath = true;
+            d.StoryOrder = 1;
+            d.RevivesPerPlayer = 1;
+            EditorUtility.SetDirty(d);
+            if (created) Log("created " + LastTrainDefPath);
+            return d;
+        }
+
+        /// <summary>Bake every TrialDefinition under Data/Trials into Data/Loop/TrialRegistry.asset (sorted).</summary>
+        [MenuItem("Hollow Hours/Loop/Refresh Trial Registry")]
+        public static TrialRegistry RefreshTrialRegistry()
+        {
+            if (!AssetDatabase.IsValidFolder(DataLoopDir)) AssetDatabase.CreateFolder(Root + "/Data", "Loop");
+            var reg = AssetDatabase.LoadAssetAtPath<TrialRegistry>(TrialRegistry.AssetPath);
+            if (reg == null) { reg = ScriptableObject.CreateInstance<TrialRegistry>(); AssetDatabase.CreateAsset(reg, TrialRegistry.AssetPath); }
+            var defs = AssetDatabase.FindAssets("t:TrialDefinition", new[] { DataTrialsDir })
+                .Select(g => AssetDatabase.LoadAssetAtPath<TrialDefinition>(AssetDatabase.GUIDToAssetPath(g)))
+                .Where(d => d != null && !string.IsNullOrEmpty(d.Id))
+                .GroupBy(d => d.Id).Select(g => g.First())
+                .OrderBy(d => d.StoryOrder).ThenBy(d => (int)d.House).ThenBy(d => d.Rank).ThenBy(d => d.Id, StringComparer.Ordinal)
+                .ToList();
+            reg.trials = defs;
+            EditorUtility.SetDirty(reg);
+            AssetDatabase.SaveAssets();
+            foreach (var d in defs)
+            {
+                bool scene = !string.IsNullOrEmpty(d.ScenePath) && (File.Exists(d.ScenePath) || File.Exists(GreyboxOf(d.ScenePath)));
+                Log($"registry: {d.Id} ({d.House} {d.Rank}, story {d.StoryOrder}) scene={(scene ? d.ScenePath : "MISSING " + d.ScenePath)}");
+            }
+            Log($"trial registry: {defs.Count} trial(s)");
+            return reg;
+        }
+
+        static string GreyboxOf(string scenePath) =>
+            string.IsNullOrEmpty(scenePath) ? "" : scenePath.Substring(0, scenePath.Length - ".unity".Length) + "_Greybox.unity";
+
+        /// <summary>Materials for the hub Lanterns and the red light (referenced from Systems so they are in every build).</summary>
+        static LoopArt BuildLoopArt()
+        {
+            var a = AssetDatabase.LoadAssetAtPath<LoopArt>(LoopArt.AssetPath);
+            if (a == null) { a = ScriptableObject.CreateInstance<LoopArt>(); AssetDatabase.CreateAsset(a, LoopArt.AssetPath); }
+            Material LitMat(string name, Color c, float smooth, bool emissive)
+            {
+                var path = $"{DataLoopDir}/{name}.mat";
+                var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (m == null) { m = new Material(Shader.Find("Universal Render Pipeline/Lit")); AssetDatabase.CreateAsset(m, path); }
+                m.SetColor("_BaseColor", c); m.SetFloat("_Smoothness", smooth);
+                if (emissive) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", c); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None; }
+                EditorUtility.SetDirty(m);
+                return m;
+            }
+            a.paper = LitMat("LoopPaper", new Color(0.95f, 0.85f, 0.75f), 0.1f, true);
+            a.lacquer = LitMat("LoopLacquer", new Color(0.04f, 0.03f, 0.03f), 0.65f, false);
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(DataLoopDir + "/HH_LoopGlow.shader");
+            if (shader != null)
+            {
+                var gp = DataLoopDir + "/LoopGlow.mat";
+                var g = AssetDatabase.LoadAssetAtPath<Material>(gp);
+                if (g == null) { g = new Material(shader); AssetDatabase.CreateAsset(g, gp); }
+                g.shader = shader;
+                EditorUtility.SetDirty(g);
+                a.glow = g;
+            }
+            else Debug.LogWarning("[NetBuilder] HH_LoopGlow.shader missing: Lantern beams and the red light shaft will be skipped");
+            EditorUtility.SetDirty(a);
+            Log($"LoopArt: paper, lacquer, glow={(a.glow != null ? "HH_LoopGlow" : "none")}");
+            return a;
+        }
+
+        static LoopConfig BuildLoopConfig()
+        {
+            var c = AssetDatabase.LoadAssetAtPath<LoopConfig>(LoopConfig.AssetPath);
+            if (c == null) { c = ScriptableObject.CreateInstance<LoopConfig>(); AssetDatabase.CreateAsset(c, LoopConfig.AssetPath); Log("created " + LoopConfig.AssetPath); }
             return c;
         }
 
@@ -213,7 +320,8 @@ namespace HollowHours.EditorTools
             return AssetDatabase.LoadAssetAtPath<GameObject>(path);
         }
 
-        static GameObject BuildNetSession() => SimpleNetPrefab<NetSession>(NetSessionPath, "NetSession");
+        static GameObject BuildNetSession(LoopConfig loopConfig) =>
+            SimpleNetPrefab<NetSession>(NetSessionPath, "NetSession", s => s.gameObject.AddComponent<Campaign>().config = loopConfig);
 
         static GameObject BuildTrialPrefab(LastTrainConfig config) =>
             SimpleNetPrefab<LastTrainTrial>(TrialPrefabPath, "LastTrainTrial", t => t.config = config);
@@ -242,7 +350,16 @@ namespace HollowHours.EditorTools
                 AssetDatabase.CreateAsset(list, PrefabListPath);
             }
             foreach (var p in list.PrefabList.ToArray()) list.Remove(p);
-            foreach (var p in prefabs) if (p != null) list.Add(new NetworkPrefab { Prefab = p });
+            // M3: every prefab with a root NetworkObject under Assets/HollowHours/Prefabs (other owners' trials included),
+            // so a new trial only needs its prefab saved before BuildAll.
+            var all = new List<GameObject>(prefabs.Where(p => p != null));
+            foreach (var guid in AssetDatabase.FindAssets("t:Prefab", new[] { Root + "/Prefabs" }))
+            {
+                var go = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(guid));
+                if (go != null && go.GetComponent<NetworkObject>() != null && !all.Contains(go)) all.Add(go);
+            }
+            prefabs = all.ToArray();
+            foreach (var p in prefabs) list.Add(new NetworkPrefab { Prefab = p });
             EditorUtility.SetDirty(list);
             AssetDatabase.SaveAssets();
             Log($"network prefab list: {string.Join(", ", prefabs.Where(p => p != null).Select(p => p.name))}");
@@ -250,7 +367,7 @@ namespace HollowHours.EditorTools
         }
 
         // ================================================================== Systems
-        static GameObject BuildSystems(NetworkPrefabsList list, GameObject playerNet, GameObject session)
+        static GameObject BuildSystems(NetworkPrefabsList list, GameObject playerNet, GameObject session, TrialRegistry registry, LoopConfig loopConfig, LoopArt loopArt)
         {
             var root = new GameObject("Systems");
             var utp = root.AddComponent<UnityTransport>();
@@ -273,6 +390,9 @@ namespace HollowHours.EditorTools
             sys.catalog = AssetDatabase.LoadAssetAtPath<SurvivorCatalog>(SurvivorCatalog.AssetPath);
             sys.playerNetPrefab = playerNet;
             sys.netSessionPrefab = session;
+            sys.trialRegistry = registry;
+            sys.loopConfig = loopConfig;
+            sys.loopArt = loopArt;
             // Fonts: the player owner's theme (Noto Sans JP / Noto Serif JP TMP assets)
             var themeT = Refl.T("HollowHours.UI.UITheme");
             var theme = themeT != null ? AssetDatabase.LoadAssetAtPath(ThemePath, themeT) : null;
@@ -469,6 +589,20 @@ namespace HollowHours.EditorTools
             go.AddComponent<DevAutoStart>().systemsPrefab = systems;
         }
 
+        /// <summary>
+        /// For trial owners' builders: make <paramref name="scenePath"/> a networked gameplay scene (SceneNet spawns players at
+        /// PlayerSpawns/SP_n and <paramref name="trialPrefab"/> on the server; DevAutoStart lets it play on its own).
+        /// Run NetBuilder.BuildAll first (it creates the Systems and PlayerNet prefabs). Saves and leaves the scene open.
+        /// </summary>
+        public static bool InjectSceneNet(string scenePath, GameObject trialPrefab)
+        {
+            var systems = AssetDatabase.LoadAssetAtPath<GameObject>(SystemsPath);
+            var playerNet = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerNetPath);
+            if (systems == null || playerNet == null || !File.Exists(scenePath)) { Debug.LogError($"[NetBuilder] InjectSceneNet({scenePath}): run NetBuilder.BuildAll first"); return false; }
+            InjectScene(scenePath, systems, playerNet, trialPrefab, false);
+            return true;
+        }
+
         static void InjectScene(string path, GameObject systems, GameObject playerNet, GameObject trial, bool soloCar3, bool requireTrainMarkers = false)
         {
             var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
@@ -577,7 +711,7 @@ namespace HollowHours.EditorTools
             ts.backdropScene = SceneFlow.Alley;
             var credits = Path.Combine(Application.dataPath, "../../docs/CREDITS.md");
             ts.creditsText = File.Exists(credits) ? File.ReadAllText(credits) : "";
-            ts.versionText = "M1+M2 dev build · " + DateTime.Now.ToString("yyyy-MM-dd");
+            ts.versionText = "M3 dev build · " + DateTime.Now.ToString("yyyy-MM-dd");
             EditorSceneManager.SaveScene(scene, TitlePath);
             Log("saved " + TitlePath + (haveAlley ? " (render settings copied from the alley)" : ""));
         }
@@ -608,18 +742,30 @@ namespace HollowHours.EditorTools
         }
 
         // ================================================================== build settings
+        /// <summary>Title first (boot scene), the hub, Last Train; then keeps every scene other owners added, and adds any
+        /// registered trial's scene (or its _Greybox) that is missing. Never drops someone else's scene.</summary>
         static void SetBuildScenes()
         {
             var paths = new List<string> { TitlePath };
             if (File.Exists(AlleyPath)) paths.Add(AlleyPath);
             if (File.Exists(LastTrainPath)) paths.Add(LastTrainPath);
             paths.Add(GreyboxPath);
+            foreach (var s in EditorBuildSettings.scenes)
+                if (s.enabled && File.Exists(s.path) && !paths.Contains(s.path)) paths.Add(s.path);
+            var reg = AssetDatabase.LoadAssetAtPath<TrialRegistry>(TrialRegistry.AssetPath);
+            if (reg != null)
+                foreach (var d in reg.trials)
+                {
+                    if (d == null || string.IsNullOrEmpty(d.ScenePath)) continue;
+                    foreach (var p in new[] { d.ScenePath, GreyboxOf(d.ScenePath) })
+                        if (File.Exists(p) && !paths.Contains(p)) paths.Add(p);
+                }
             EditorBuildSettings.scenes = paths.Select(p => new EditorBuildSettingsScene(p, true)).ToArray();
             Log("build scenes: " + string.Join(", ", paths.Select(Path.GetFileNameWithoutExtension)));
         }
 
         // ================================================================== Windows smoke-test player
-        public static string SmokeDir => Environment.GetEnvironmentVariable("HH_SMOKE_DIR") ?? "C:/Users/Kanishk/.claude/jobs/4b534e8c/tmp/net/winbuild";
+        public static string SmokeDir => Environment.GetEnvironmentVariable("HH_SMOKE_DIR") ?? "C:/Users/Kanishk/.claude/jobs/4b534e8c/tmp/loop/winbuild";
 
         /// <summary>Win64 Mono development player of the build scene list, for the automated 2-instance test. Switches back to Android.</summary>
         public static void BuildWindowsSmoke()
@@ -644,6 +790,17 @@ namespace HollowHours.EditorTools
                 Log("switched active build target back to Android");
             }
             if (Application.isBatchMode && report.summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
+        }
+
+        /// <summary>Repair after an interrupted Windows build: make Android the active build target again (no-op if it is).</summary>
+        public static void EnsureAndroidTarget()
+        {
+            Log($"active build target: {EditorUserBuildSettings.activeBuildTarget}");
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
+            {
+                EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
+                Log("switched active build target back to Android");
+            }
         }
 
         /// <summary>BuildAll + Windows smoke player in one Unity run.</summary>

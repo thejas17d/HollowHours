@@ -1,5 +1,6 @@
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace HollowHours.Net
 {
@@ -15,6 +16,8 @@ namespace HollowHours.Net
 
         void Awake()
         {
+            // REVIEW R1: the Title loads this scene additively as a backdrop; never start a host from there.
+            if (TitleScreen.IsBackdrop(gameObject.scene)) { enabled = false; return; }
             var nm = NetworkManager.Singleton;
             if (nm != null && nm.IsListening) return; // came through the Title / lobby
             if (SystemsRoot.Ensure(systemsPrefab) == null) return;
@@ -24,6 +27,7 @@ namespace HollowHours.Net
         void Start()
         {
             if (!_start) return;
+            if (gameObject.scene != SceneManager.GetActiveScene()) { enabled = false; return; } // additive: not ours to start
             var nm = NetworkManager.Singleton;
             if (nm == null || nm.IsListening || SessionService.Instance == null) return;
             NetLog.Event("session", $"DevAutoStart: solo host in '{gameObject.scene.name}'");

@@ -29,8 +29,18 @@ namespace HollowHours.Net
         public static SessionService Instance { get; private set; }
         /// <summary>Shown by the Title screen after an unexpected disconnect.</summary>
         public static string LastDisconnectMessage;
-        /// <summary>clientId → (name, survivor) from the connection payload; NetSession reads it.</summary>
-        public static readonly Dictionary<ulong, (string name, int survivor)> Pending = new Dictionary<ulong, (string, int)>();
+        /// <summary>What a joining player told us in the connection payload (their own save).</summary>
+        public sealed class JoinInfo
+        {
+            public string name = "Survivor";
+            public int survivor;
+            public int grace = Grace.StartDays;
+            public bool awaiting;
+            public string[] seals = Array.Empty<string>();
+        }
+
+        /// <summary>clientId → join info from the connection payload; NetSession reads it.</summary>
+        public static readonly Dictionary<ulong, JoinInfo> Pending = new Dictionary<ulong, JoinInfo>();
 
         public const int MaxPlayers = 6;
         public ushort lanPort = 7777;
@@ -78,8 +88,18 @@ namespace HollowHours.Net
         public static string Sanitize(string s)
         {
             s = (s ?? "").Replace("\n", " ").Replace("\r", " ").Trim();
-            if (s.Length > 16) s = s.Substring(0, 16);
-            return s;
+            // REVIEW R12: cut by whole characters (never split a surrogate pair / emoji), max 16, and fit FixedString64 (61 UTF-8 bytes)
+            var e = System.Globalization.StringInfo.GetTextElementEnumerator(s);
+            var sb = new StringBuilder();
+            int n = 0, bytes = 0;
+            while (e.MoveNext() && n < 16)
+            {
+                var el = e.GetTextElement();
+                int b = Encoding.UTF8.GetByteCount(el);
+                if (bytes + b > 61) break;
+                sb.Append(el); n++; bytes += b;
+            }
+            return sb.ToString();
         }
 
         void Awake()
@@ -113,7 +133,10 @@ namespace HollowHours.Net
 
         void PreparePayload()
         {
-            _nm.NetworkConfig.ConnectionData = Encoding.UTF8.GetBytes(PlayerName + "\n" + SurvivorChoice);
+            // name \n survivor \n grace \n awaitingNewSurvivor \n seals (csv): the server mirrors Grace and unions Seals for Lantern unlocks
+            var sv = SaveSystem.Data;
+            _nm.NetworkConfig.ConnectionData = Encoding.UTF8.GetBytes(
+                PlayerName + "\n" + SurvivorChoice + "\n" + sv.graceDays + "\n" + (sv.awaitingNewSurvivor ? 1 : 0) + "\n" + string.Join(",", sv.seals));
             Pending.Clear();
             _leaving = false;
             LastDisconnectMessage = null;
@@ -125,9 +148,15 @@ namespace HollowHours.Net
             if (IsActive || _nm == null) return false;
             PreparePayload();
             CurrentMode = Mode.Solo;
-            ushort port = (ushort)UnityEngine.Random.Range(47000, 47999);
-            _utp.SetConnectionData("127.0.0.1", port, "127.0.0.1");
-            bool ok = _nm.StartHost();
+            // REVIEW R11: a random loopback port can be taken; try a few
+            bool ok = false;
+            for (int attempt = 0; attempt < 4 && !ok; attempt++)
+            {
+                ushort port = (ushort)UnityEngine.Random.Range(47000, 47999);
+                _utp.SetConnectionData("127.0.0.1", port, "127.0.0.1");
+                ok = _nm.StartHost();
+                if (!ok) { NetLog.Warn($"solo: port {port} failed, retrying"); if (_nm.IsListening || _nm.ShutdownInProgress) _nm.Shutdown(true); }
+            }
             RoomCode = "";
             SetStatus(ok ? "" : "Could not start a solo game.", false);
             NetLog.Event("session", $"solo host start ok={ok}");
@@ -234,12 +263,70 @@ namespace HollowHours.Net
             return m.Length > 140 ? m.Substring(0, 140) + "…" : m;
         }
 
+        // ================================================================== app pause (REVIEW R6)
+        /// <summary>Server: the host's app came back after being backgrounded; arg = how far ServerTime jumped (s).
+        /// Server-time deadlines (bleed-out, sparks, releases, loop phases) shift by it so nobody dies of the pause.</summary>
+        public static event Action<double> HostResumed;
+        bool _paused, _resumePending;
+        double _pausedServerTime;
+
+        void OnApplicationPause(bool pause)
+        {
+            if (_nm == null || !_nm.IsListening) { _paused = false; return; }
+            if (pause)
+            {
+                _paused = true;
+                _pausedServerTime = _nm.ServerTime.Time;
+                NetLog.Event("session", $"app paused ({(_nm.IsServer ? "host: everyone waits" : "client")})");
+                if (_nm.IsServer) PlayerPrefs.Save();
+            }
+            else if (_paused) { _paused = false; _resumePending = _nm.IsServer; NetLog.Event("session", "app resumed"); }
+        }
+
+        /// <summary>A host frame longer than this (s) without an app pause = the host process was frozen (OS stall,
+        /// machine sleep, debugger): treated like a resume so nobody dies of time nobody could play.</summary>
+        const double StallSeconds = 5.0;
+        double _lastFrameServerTime = -1;
+
+        void LateUpdate()
+        {
+            if (_nm == null || !_nm.IsServer || !_nm.IsListening) { _resumePending = false; _lastFrameServerTime = -1; return; }
+            double now = _nm.ServerTime.Time;
+            if (_resumePending)
+            {
+                _resumePending = false;
+                double jump = now - _pausedServerTime - Time.unscaledDeltaTime;
+                if (jump >= 0.75)
+                {
+                    NetLog.Event("session", $"host resumed after {jump:0.0}s: shifting server timers");
+                    try { HostResumed?.Invoke(jump); } catch (Exception e) { Debug.LogException(e); }
+                }
+            }
+            else if (!_paused && _lastFrameServerTime > 0 && now - _lastFrameServerTime > StallSeconds)
+            {
+                double jump = now - _lastFrameServerTime - 0.1; // keep about one normal frame
+                NetLog.Event("session", $"host stalled for {jump:0.0}s (no app pause): shifting server timers");
+                try { HostResumed?.Invoke(jump); } catch (Exception e) { Debug.LogException(e); }
+            }
+            _lastFrameServerTime = now;
+        }
+
+        /// <summary>Dev/test: simulate a host pause of <paramref name="seconds"/> (shifts timers like a real resume).</summary>
+        public static void DebugShiftTimers(double seconds) => HostResumed?.Invoke(seconds);
+
         // ================================================================== leave
         /// <summary>Leave the room (any mode) and return to the Title screen.</summary>
         public void Leave(string why)
         {
             NetLog.Event("session", $"leave ({why})");
             _leaving = true;
+            // REVIEW R5: walking out of a campaign trial is not a way out of its stakes
+            if (GameProgress.HasPendingTrial)
+            {
+                var me = PlayerVitals.Local;
+                if (me != null && me.IsSpawned && !me.IsAlive) GameProgress.MarkDowned(true);
+                GameProgress.SettleAbandonedTrial(false, "left the trial: " + why);
+            }
             var s = _session; _session = null;
             if (s != null)
             {
@@ -263,17 +350,20 @@ namespace HollowHours.Net
             bool self = req.ClientNetworkId == _nm.LocalClientId || req.ClientNetworkId == NetworkManager.ServerClientId;
             if (CurrentMode == Mode.Solo && !self) { resp.Approved = false; resp.Reason = "This is a solo game."; return; }
             if (_nm.ConnectedClientsIds.Count >= MaxPlayers) { resp.Approved = false; resp.Reason = "The room is full (6 players)."; return; }
-            string name = "Survivor"; int surv = 0;
+            var info = new JoinInfo();
             try
             {
                 var s = Encoding.UTF8.GetString(req.Payload ?? Array.Empty<byte>()).Split('\n');
-                if (s.Length > 0 && !string.IsNullOrWhiteSpace(s[0])) name = Sanitize(s[0]);
-                if (s.Length > 1) int.TryParse(s[1], out surv);
+                if (s.Length > 0 && !string.IsNullOrWhiteSpace(s[0])) info.name = Sanitize(s[0]);
+                if (s.Length > 1) int.TryParse(s[1], out info.survivor);
+                if (s.Length > 2 && int.TryParse(s[2], out var g)) info.grace = Mathf.Clamp(g, 0, 999);
+                if (s.Length > 3) info.awaiting = s[3].Trim() == "1";
+                if (s.Length > 4 && s[4].Length > 0) info.seals = s[4].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
             }
             catch { }
-            Pending[req.ClientNetworkId] = (name, surv);
+            Pending[req.ClientNetworkId] = info;
             resp.Approved = true;
-            NetLog.Event("session", $"approved client{req.ClientNetworkId} '{name}' survivor={surv}");
+            NetLog.Event("session", $"approved client{req.ClientNetworkId} '{info.name}' survivor={info.survivor} grace={info.grace} seals={info.seals.Length}");
         }
 
         void OnServerStarted()
@@ -306,6 +396,7 @@ namespace HollowHours.Net
                 reason = CurrentMode == Mode.JoinLan && Busy ? "Could not reach the host. Check the IP address and that both devices are on the same Wi-Fi."
                        : "The connection to the host was lost (the host may have closed the room).";
             NetLog.Event("session", "client stopped: " + reason);
+            GameProgress.SettleAbandonedTrial(true, "connection lost during the trial");
             LastDisconnectMessage = reason;
             var s = _session; _session = null;
             if (s != null) { try { _ = s.LeaveAsync(); } catch { } }

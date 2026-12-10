@@ -1,4 +1,6 @@
+using HollowHours.Core;
 using HollowHours.Game;
+using HollowHours.Loop;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -12,21 +14,51 @@ namespace HollowHours.Net
         public const string Alley = "CityTest_Alley01";
         public const string LastTrain = "LastTrain";
         public const string LastTrainGreybox = "LastTrain_Greybox";
+        public const string LastTrainId = "thread_02_last_train";
+
+        /// <summary>The hub district between trials. For now the Shibuya alley (the Arcade comes in Act II).</summary>
+        public static string Hub => Alley;
 
         /// <summary>The art scene when it is in the build, else the greybox.</summary>
         public static string LastTrainScene => Application.CanStreamedLevelBeLoaded(LastTrain) ? LastTrain : LastTrainGreybox;
 
-        public static string SceneFor(Destination d)
+        public static bool IsHub(string sceneName) => sceneName == Hub;
+
+        /// <summary>The scene to load for a trial (test override -hh-trial-scene: "greybox" → "&lt;Scene&gt;_Greybox", or a scene name).</summary>
+        public static string SceneFor(TrialDefinition d)
         {
-            if (!string.IsNullOrEmpty(NetLaunchArgs.Dest))
+            var s = TrialRegistry.PlayableScene(d);
+            var o = NetLaunchArgs.TrialScene;
+            if (!string.IsNullOrEmpty(o))
             {
-                var a = NetLaunchArgs.Dest.ToLowerInvariant();
-                if (a == "alley") return Alley;
-                if (a == "lasttrain") return LastTrainScene;
-                if (a == "greybox") return LastTrainGreybox;
-                if (Application.CanStreamedLevelBeLoaded(NetLaunchArgs.Dest)) return NetLaunchArgs.Dest;
+                if (o.ToLowerInvariant() == "greybox")
+                {
+                    var g = TrialRegistry.SceneName(d) + "_Greybox";
+                    if (Application.CanStreamedLevelBeLoaded(g)) return g;
+                }
+                else if (Application.CanStreamedLevelBeLoaded(o)) return o;
             }
-            return d == Destination.Alley ? Alley : LastTrainScene;
+            if (string.IsNullOrEmpty(s) && d != null && d.Id == LastTrainId) s = LastTrainScene;
+            return s;
+        }
+
+        /// <summary>Dev destination (-hh-dest): "alley" / "hub" → hub; "lasttrain" / "greybox" / a scene name / a trial id.</summary>
+        public static string DevDestScene(string dest, out string trialId)
+        {
+            trialId = "";
+            var a = (dest ?? "").ToLowerInvariant();
+            if (a == "alley" || a == "hub" || a == "") return Hub;
+            if (a == "lasttrain") { trialId = LastTrainId; return LastTrainScene; }
+            if (a == "greybox") { trialId = LastTrainId; return LastTrainGreybox; }
+            var def = TrialRegistry.Find(dest);
+            if (def != null) { trialId = def.Id; return SceneFor(def); }
+            if (Application.CanStreamedLevelBeLoaded(dest))
+            {
+                foreach (var d in TrialRegistry.All)
+                    if (d != null && (TrialRegistry.SceneName(d) == dest || TrialRegistry.SceneName(d) + "_Greybox" == dest)) trialId = d.Id;
+                return dest;
+            }
+            return Hub;
         }
 
         /// <summary>Install scene validation: the Title's additive alley backdrop is local only, never synchronised.</summary>
@@ -36,11 +68,17 @@ namespace HollowHours.Net
             nm.SceneManager.VerifySceneBeforeLoading = (index, name, mode) => !(mode == LoadSceneMode.Additive && name == Alley);
         }
 
+        /// <summary>Bumped every time the server starts a scene load: a SceneNet that saw an older value is being
+        /// replaced and must stop spawning players into its dying scene.</summary>
+        public static int LoadSerial { get; private set; }
+
         public static void ServerLoad(string scene)
         {
             var nm = NetworkManager.Singleton;
             if (nm == null || !nm.IsServer) return;
+            if (string.IsNullOrEmpty(scene)) { NetLog.Warn("ServerLoad: no scene"); return; }
             NetLog.Event("scene", $"server loading '{scene}'");
+            LoadSerial++;
             if (NetSession.Instance != null) NetSession.Instance.InGame.Value = scene != Title;
             var status = nm.SceneManager.LoadScene(scene, LoadSceneMode.Single);
             if (status != SceneEventProgressStatus.Started) NetLog.Warn($"LoadScene {scene}: {status}");
@@ -48,7 +86,11 @@ namespace HollowHours.Net
 
         public static void ServerReloadActive() => ServerLoad(SceneManager.GetActiveScene().name);
 
-        public static void ServerReturnToLobby() => ServerLoad(Title);
+        public static void ServerReturnToLobby()
+        {
+            Campaign.Instance?.ServerResetToLobby();
+            ServerLoad(Title);
+        }
 
         /// <summary>Not connected any more: plain local load of the Title scene.</summary>
         public static void LocalToTitle()

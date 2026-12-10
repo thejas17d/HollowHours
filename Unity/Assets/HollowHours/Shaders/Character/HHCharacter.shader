@@ -46,6 +46,7 @@ Shader "HollowHours/Character"
         _HairExpPrimary("Primary Exponent", Range(1, 400)) = 160
         _HairExpSecondary("Secondary Exponent", Range(1, 200)) = 28
         _HairSpecStrength("Highlight Strength", Range(0, 2)) = 0.45
+        [ToggleUI] _HairVertexColor("Vertex Colours (R occlusion, G highlight shift, A coverage)", Float) = 0
 
         [Header(Eyes)]
         _EyeGlint("Eye Catch-light (face parts)", Range(0, 4)) = 0
@@ -118,6 +119,9 @@ Shader "HollowHours/Character"
                 float3 normalOS : NORMAL;
                 float4 tangentOS : TANGENT;
                 float2 texcoord : TEXCOORD0;
+            #if defined(_MODEL_HAIR)
+                half4 color : COLOR;
+            #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -139,6 +143,9 @@ Shader "HollowHours/Character"
             #ifdef USE_APV_PROBE_OCCLUSION
                 float4 probeOcclusion : TEXCOORD7;
             #endif
+            #if defined(_MODEL_HAIR)
+                half4 color : COLOR;   // card hair: R occlusion (roots / inner layers), G per-card random, A coverage (hairline fade)
+            #endif
                 float4 positionCS : SV_POSITION;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
@@ -158,6 +165,9 @@ Shader "HollowHours/Character"
                     fogFactor = ComputeFogFactor(vertexInput.positionCS.z);
                 #endif
                 output.uv = TRANSFORM_TEX(input.texcoord, _BaseMap);
+            #if defined(_MODEL_HAIR)
+                output.color = _HairVertexColor > 0.5h ? input.color : half4(1.0h, 0.5h, 0.0h, 1.0h);
+            #endif
                 output.normalWS = normalInput.normalWS;
                 real sign = input.tangentOS.w * GetOddNegativeScale();
                 output.tangentWS = half4(normalInput.tangentWS.xyz, sign);
@@ -257,6 +267,9 @@ Shader "HollowHours/Character"
                 float2 uv = input.uv;
                 half4 albedoAlpha = SampleAlbedoAlpha(uv, TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap));
                 half alpha = albedoAlpha.a * _BaseColor.a;
+            #if defined(_MODEL_HAIR)
+                alpha *= input.color.a;
+            #endif
             #if defined(_ALPHATEST_ON)
                 alpha = AlphaDiscard(alpha, _Cutoff);
             #else
@@ -301,7 +314,9 @@ Shader "HollowHours/Character"
                 s.nDiff = normalize(lerp(s.nSpec, nGeom, 0.65h));
             #elif defined(_MODEL_HAIR)
                 s.metallic = 0.0h;
-                s.occlusion = 1.0h;
+                // vertex occlusion: darker roots and inner card layers (white when the mesh carries no colours)
+                s.occlusion = lerp(1.0h, input.color.r, _OcclusionStrength);
+                s.albedo *= lerp(0.55h, 1.0h, input.color.r);
                 s.wet = rain;
                 s.albedo *= 1.0h - _WetDarken * s.wet;
                 s.smoothness = _Smoothness * 0.5h;
@@ -315,7 +330,7 @@ Shader "HollowHours/Character"
                 }
                 s.tangent = normalize(strand - nGeom * dot(strand, nGeom));
                 half lum = dot(albedoAlpha.rgb, half3(0.3h, 0.59h, 0.11h));
-                s.shiftNoise = (frac(lum * 7.31h) - 0.5h) * 0.5h;
+                s.shiftNoise = (frac(lum * 7.31h) - 0.5h) * 0.5h + (input.color.g - 0.5h) * 0.3h;
                 s.cavity = saturate(lum * 3.0h);   // hair: strand mask (dark gaps between strands get no highlight)
             #else
                 s.metallic = mask.r * _Metallic;

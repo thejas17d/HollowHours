@@ -23,7 +23,7 @@ FPS = 30
 #   kind "loop": (a, b) 30 fps frames  |  "auto": (want_dir_deg or None, min_len, max_len)  |  "range": (t0, t1) seconds
 CLIPS = {
     "Idle":         ("100:Neutral_ID",  "auto",  (None, 90, 150)),
-    "IdleTense":    ("100:InTheDark_ID", "auto", (None, 90, 150)),
+    "IdleTense":    ("100:Followed_ID", "auto", (None, 90, 150)),  # wave 2: InTheDark groped forward with one arm
     "IdleLook":     ("cmu:77_04",       "range", (0.5, 3.5)),
     "Walk_F":       ("cmu:07_01",       "loop",  (0, 32)),
     "Walk_B":       ("cmu:09_12",       "loop",  (374, 409)),
@@ -37,19 +37,25 @@ CLIPS = {
     "Crouch_B":     ("100:Crouched_BW", "loop",  (2829, 2862)),
     "Crouch_L":     ("100:Crouched_SW", "loop",  (405, 433)),
     "Crouch_R":     ("100:Crouched_SW", "loop",  (2208, 2243)),
-    # downed = on hands and knees (subject 111): sink down, hold, crawl, get back up
-    "GoDown":       ("cmu:111_03",      "range", (1.3, 2.55)),
+    # downed = on hands and knees (subject 111 idle): the knees give way (113_08 collapse, the blend into DownedIdle
+    # lands the hands), hold, crawl (133_02 hands-and-knees cycle), get back up
+    "GoDown":       ("cmu:113_08",      "range", (0.85, 2.1)),
     "DownedIdle":   ("cmu:111_03",      "loop",  (172, 191)),
-    "Crawl":        ("cmu:111_03",      "auto",  (0, 30, 75)),
+    "Crawl":        ("cmu:133_02",      "loop",  (200, 230)),
     "GetUp":        ("cmu:111_06",      "range", (9.2, 10.8)),
     "LieProne":     ("cmu:140_01",      "range", (0.0, 1.6)),   # dead while downed: slump flat on the ground
     "WakeUp":       ("cmu:140_08",      "range", (0.0, 6.5)),
     "PullLever":    ("cmu:81_07",       "range", (0.6, 4.2)),
+    # the Car Park hunter (strikes / hit come from Quaternius UAL; run = Sprint_F, look-around = IdleLook)
+    "H_Idle":       ("100:Angry_ID",    "auto",  (None, 90, 150)),
+    "H_Walk":       ("100:Angry_FW",    "loop",  (1606, 1632)),   # patrol, 1.71 m/s source
+    "H_Search":     ("cmu:77_28",       "loop",  (320, 357)),     # careful walk, 0.96 m/s source
+    "H_Turn":       ("cmu:69_16",       "range", (0.0, 1.9)),     # ~95 deg step turn on the spot (mirrored for the other side)
 }
-CRAWL_WINDOW = (4.5, 10.5)  # seconds of 111_03 where the subject crawls straight
+CRAWL_WINDOW = (0.0, 12.0)  # seconds of the Crawl source searched by --search
 # Which part of a clip defines "forward" when the clip is turned to face +Z (default: the whole clip's mean facing).
 # GoDown is aligned on its end and GetUp on its start, so both match the hands-and-knees DownedIdle / Crawl.
-FACE_ON = {"GoDown": "end", "IdleLook": "start", "PullLever": "start", "GetUp": "start", "WakeUp": "end"}
+FACE_ON = {"GoDown": "start", "H_Turn": "start", "IdleLook": "start", "PullLever": "start", "GetUp": "start", "WakeUp": "end"}
 
 
 def normalize(m, lh, rh, mode):

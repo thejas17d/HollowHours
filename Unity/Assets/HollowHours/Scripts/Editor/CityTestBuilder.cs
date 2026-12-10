@@ -359,7 +359,10 @@ namespace HollowHours.EditorTools
                 // (torch etc.), capped per object. Cost is ~zero while no realtime light is in view.
                 Set("m_AdditionalLightsRenderingMode", sp => sp.intValue = t.addLights > 0 ? 1 : 0);
                 Set("m_AdditionalLightsPerObjectLimit", sp => sp.intValue = Mathf.Max(1, t.addLights));
-                Set("m_AdditionalLightShadowsSupported", sp => sp.boolValue = false);
+                // lead (M3): High tier lets ONE gameplay light cast shadows - the Car Park hunter's helmet torch.
+                // Every other realtime light must keep Light.shadows = None. Small atlas to bound the cost.
+                Set("m_AdditionalLightShadowsSupported", sp => sp.boolValue = i == 2);
+                Set("m_AdditionalLightsShadowmapResolution", sp => sp.intValue = 1024);
                 Set("m_ReflectionProbeBlending", sp => sp.boolValue = i > 0);
                 Set("m_ReflectionProbeBoxProjection", sp => sp.boolValue = true);
                 Set("m_RequireDepthTexture", sp => sp.boolValue = false);

@@ -17,5 +17,11 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/HollowHours/Scenes/LastTrain_Greybox.unity
     guid: 983f15dbf928f5744adb981f2b904bb1
+  - enabled: 1
+    path: Assets/HollowHours/Scenes/CarPark.unity
+    guid: c7b4818076a57c84eb3234b897fdd785
+  - enabled: 1
+    path: Assets/HollowHours/Scenes/CarPark_Greybox.unity
+    guid: 99abf3404ffa50344a24610fe7f24024
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

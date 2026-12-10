@@ -22,6 +22,8 @@ from mathutils.bvhtree import BVHTree
 import numpy as np
 from mathutils import Vector, Matrix, Quaternion
 import addon_utils
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hair_cards as HC
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 EXPORT = os.path.join(ROOT, "art", "character", "export")
@@ -33,7 +35,8 @@ from bl_ext.user_default.mpfb.services.humanservice import HumanService
 from bl_ext.user_default.mpfb.services.locationservice import LocationService
 
 DATA = LocationService.get_user_data()
-TRI_BUDGET = 34500
+TRI_BUDGET = 36000          # LOD0 (close-ups, the local player); LOD1 ~1/3 of it (see make_lod1)
+LOD1_RATIO = 0.3
 
 # ----------------------------------------------------------------------------------------------------------------
 # Survivor definitions. age: MakeHuman macro (0.5 = 25 y, 1.0 = 90 y; 0.1875 = 11 y). Heights are checked after build.
@@ -46,7 +49,7 @@ SURVIVORS = [
          phenotype=dict(gender=1.0, age=0.515, muscle=0.6, weight=0.47, height=0.56, proportions=0.75, cupsize=0.5, firmness=0.5),
          targets=[("head-oval", 0.35), ("nose-scale-horiz-incr", 0.15), ("chin-width-decr", 0.2), ("l-eye-epicanthus-in", 0.0)],
          skin="young_asian_male", skin_tint=(0.98, 0.95, 0.92),
-         hair=("short01", None), hair_color=None,
+         hair=("short01", None), hair_color=None, hair_cards=("messy", 101),
          brows="eyebrow008", lashes="eyelashes02", eyes="brown",
          cloth=[("male_casualsuit05", (0, 0, 2048, 1536), dict(blue_dark=0.45), 0.32, 0.0),
                 ("punkduck_comfortable_sneakers", (0, 1536, 1024, 512), None, 0.35, 0.0)]),
@@ -55,7 +58,7 @@ SURVIVORS = [
          phenotype=dict(gender=1.0, age=0.63, muscle=0.5, weight=0.55, height=0.578, proportions=0.6, cupsize=0.5, firmness=0.5),
          targets=[("head-square", 0.35), ("chin-width-incr", 0.2), ("nose-hump-incr", 0.15), ("head-age-incr", 0.25)],
          skin="middleage_asian_male", skin_tint=(0.97, 0.94, 0.90),
-         hair=("culturalibre_hair_02", None), hair_color=None,
+         hair=("culturalibre_hair_02", None), hair_color=None, hair_cards=("side", 202),
          brows="eyebrow007", lashes="eyelashes01", eyes="brown",
          cloth=[("toigo_male_suit_tie_and_jacket", (0, 0, 2048, 1536), None, 0.30, 0.0),
                 ("mindfront_shoes_oxford_male", (0, 1536, 1024, 512), None, 0.62, 0.0)]),
@@ -66,7 +69,7 @@ SURVIVORS = [
          skin="young_asian_female", skin_tint=(1.0, 0.97, 0.95),
          hair=("ponytail01", "dariush086_ponytail01_black/dariush086_ponytail01_black.mhmat"), hair_color=None,
          brows="eyebrow001", lashes="eyelashes04", eyes="brown",
-         cloth=[("elvs_hooded_sweat_jacket1", (0, 0, 1024, 1024), dict(tint=(0.62, 0.60, 0.56), amount=1.0, gain=2.4, gamma=0.9), 0.25, 0.0),
+         cloth=[("elvs_hooded_sweat_jacket1", (0, 0, 1024, 1024), dict(tint=(0.36, 0.35, 0.34), amount=1.0, normalize=0.8), 0.25, 0.0),   # heather grey
                 ("punkduck_female_tight_jeans", (1024, 0, 1024, 2048), None, 0.3, 0.0),
                 ("punkduck_running_shoes_01", (0, 1024, 1024, 1024), None, 0.38, 0.0)]),
     dict(index=3, id="saki", name_en="Saki Morimoto", name_jp="森本 沙希",
@@ -186,6 +189,11 @@ def recolor(rgb, rc):
         rgb = rgb * (1 - m) + dark * m
         if "tint" not in rc: return rgb
     lum = rgb[..., 0] * 0.2126 + rgb[..., 1] * 0.7152 + rgb[..., 2] * 0.0722
+    if rc.get("normalize"):   # very dark sources: keep only the relative detail, centred on 0.5 (contrast x normalize)
+        # reference = median of every non-empty texel (Mio's hoodie fabric sits at ~0.001 after diffuseColor; its white
+        # seam texels must not become the reference), bright outliers capped so seams stay subtle
+        ref = float(np.median(lum[lum > 1e-5])) if np.any(lum > 1e-5) else 0.5
+        lum = np.clip(0.5 + (lum / max(ref, 1e-5) - 1.0) * 0.5 * float(rc["normalize"]), 0.3, 0.68)
     lum = np.power(np.clip(lum * rc.get("gain", 1.0), 0, 1), rc.get("gamma", 1.0))
     tint = np.array(rc["tint"], np.float32)
     # tint is a linear-ish albedo target; scale so mid-grey luminance (0.5) maps to the tint
@@ -222,9 +230,11 @@ def delete_verts_in_group(o, group, thresh=0.5):
     return len(kill)
 
 
-def occlusion_cull(inner, outers, max_dist=0.05, shrink=0.0):
+def occlusion_cull(inner, outers, max_dist=0.05, shrink=0.0, erode=0):
     """Delete faces of `inner` whose every vertex is covered by an outer layer (ray along the normal hits an outer
-    mesh within max_dist). Optionally push the remaining covered vertices inward by `shrink` metres (anti poke-through)."""
+    mesh within max_dist). Optionally push the remaining covered vertices inward by `shrink` metres (anti poke-through).
+    erode: rings of covered vertices next to uncovered ones that are kept anyway, so the cut edge of the inner layer
+    stays tucked under the garment edge (a jagged skin border never shows at necklines and cuffs)."""
     dg = bpy.context.evaluated_depsgraph_get()
     trees = []
     for o in outers:
@@ -242,6 +252,10 @@ def occlusion_cull(inner, outers, max_dist=0.05, shrink=0.0):
         near[v.index] = hit >= 1
     bm = bmesh.new(); bm.from_mesh(me)
     bm.verts.ensure_lookup_table()
+    for _ in range(erode):
+        keep = [i for i, c in enumerate(covered) if c and any(not covered[e.other_vert(bm.verts[i]).index]
+                                                                for e in bm.verts[i].link_edges)]
+        for i in keep: covered[i] = False
     kill = [f for f in bm.faces if all(covered[v.index] for v in f.verts)]
     bmesh.ops.delete(bm, geom=kill, context="FACES_ONLY")
     loose = [v for v in bm.verts if not v.link_faces]
@@ -401,6 +415,13 @@ def build_face_atlas(sv, eyes, brows, lashes, outdir):
 
 def build_hair_maps(sv, outdir):
     folder, alt = sv["hair"]
+    if sv.get("hair_cards"):   # generated strand-card texture (tools/character/gen_hair_cards.py)
+        src = os.path.join(ROOT, "art", "character", "hair", f"{sv['id']}_cards.png")
+        if not os.path.exists(src): raise FileNotFoundError(src + " - run tools/character/gen_hair_cards.py")
+        d = load_rgba(src)
+        p = {"Albedo": os.path.join(outdir, f"{sv['id']}_Hair_Albedo.png")}
+        save_rgba(d, p["Albedo"])
+        return p
     tex = parse_mhmat(os.path.join(DATA, "hair", folder, alt)) if alt else mhclo_material("hair", folder)
     if not tex.get("diffuseTexture"):
         tex.update({k: v for k, v in mhclo_material("hair", folder).items() if k not in tex})
@@ -540,11 +561,17 @@ def build(sv):
 
     # --- remove skin / inner layers hidden under clothes (fewer triangles, no poke-through)
     cmap = dict(clothes)
-    n = occlusion_cull(body, [o for _, o in clothes], 0.06)
+    n = occlusion_cull(body, [o for _, o in clothes], 0.06, erode=2)
     log("occlusion-culled body faces", n)
     for inner, outers in sv.get("layers", {}).items():
         n = occlusion_cull(cmap[inner], [cmap[x] for x in outers], 0.05, shrink=0.01)
         log("occlusion-culled", inner, n)
+
+    # --- hair: strand cards for the short cuts, soft border + root occlusion colours for the rest
+    if sv.get("hair_cards"):
+        hair = HC.build_card_hair(hair, body, sv["hair_cards"][0], sv["hair_cards"][1], log=log)
+    else:
+        HC.add_hair_colors(hair)
 
     # --- textures + atlases
     skin = build_skin_maps(sv, body, outdir)
@@ -562,25 +589,38 @@ def build(sv):
     for o in (eyes, brows, lashes): set_mat(o, m_face)
     for _, o in clothes: set_mat(o, m_cloth)
 
-    # --- join clothes and face parts
-    cl = [o for _, o in clothes]
-    select_only(cl, cl[0]); bpy.ops.object.join(); cloth_obj = cl[0]; cloth_obj.name = f"{sv['id']}_ClothTmp"
+    # --- budget: decimate clothes, least visible items first (shoes, then trousers, tops last; never below a floor)
     select_only([eyes, brows, lashes], eyes); bpy.ops.object.join(); face_obj = eyes; face_obj.name = f"{sv['id']}_FaceTmp"
-
-    # --- budget: decimate clothes (and hair if needed)
     fixed = tri_count(body) + tri_count(face_obj)
     hair_t = tri_count(hair)
-    if hair_t > 6500:
+    if hair_t > 6500 and not sv.get("hair_cards"):
         md = hair.modifiers.new("Decimate", "DECIMATE"); md.ratio = 6500 / hair_t; apply_modifier(hair, md.name)
     cloth_budget = TRI_BUDGET - fixed - tri_count(hair)
-    ct = tri_count(cloth_obj)
-    if ct > cloth_budget:
-        md = cloth_obj.modifiers.new("Decimate", "DECIMATE"); md.ratio = max(0.25, cloth_budget / ct); md.use_collapse_triangulate = True
-        apply_modifier(cloth_obj, md.name)
+    def rank(folder):
+        f = folder.lower()
+        if any(k in f for k in ("shoe", "boot", "sneaker")): return 0, 0.35
+        if any(k in f for k in ("jean", "trouser", "pant")): return 1, 0.45
+        return 2, 0.5
+    items = sorted(clothes, key=lambda c: rank(c[0])[0])
+    ct = sum(tri_count(o) for _, o in items)
+    excess = ct - cloth_budget
+    for folder, o in items:
+        if excess <= 0: break
+        t = tri_count(o); floor = rank(folder)[1]
+        target = max(int(t * floor), t - excess)
+        if target < t:
+            md = o.modifiers.new("Decimate", "DECIMATE"); md.ratio = target / t; md.use_collapse_triangulate = True
+            while o.modifiers[0].name != md.name:
+                select_only([o]); bpy.ops.object.modifier_move_up(modifier=md.name)
+            apply_modifier(o, md.name)
+            excess -= t - tri_count(o)
+            log(f"decimated {folder}: {t} -> {tri_count(o)}")
+    cl = [o for _, o in clothes]
+    select_only(cl, cl[0]); bpy.ops.object.join(); cloth_obj = cl[0]; cloth_obj.name = f"{sv['id']}_ClothTmp"
     log("tris body", tri_count(body), "face", tri_count(face_obj), "hair", tri_count(hair), "cloth", f"{ct}->{tri_count(cloth_obj)}")
 
     # --- smooth shading + custom normals for the skin so the neck seam is invisible after the split
-    for o in (body, cloth_obj, hair, face_obj):
+    for o in (body, cloth_obj, face_obj) + (() if sv.get("hair_cards") else (hair,)):
         select_only([o]); bpy.ops.object.shade_smooth()
     me = body.data
     vn = [v.normal.copy() for v in me.vertices]
@@ -599,8 +639,10 @@ def build(sv):
     head_skin = [o for o in bpy.context.selected_objects if o != body][0]
     skin_top = max((head_skin.matrix_world @ v.co).z for v in head_skin.data.vertices)
 
-    # --- final renderers
+    # --- final renderers (+ LOD1 copies for remote players beyond ~6 m)
+    for o in (head_skin, face_obj): HC.add_color_layer(o)
     select_only([body, cloth_obj], body); bpy.ops.object.join(); body.name = "Body"; body.data.name = f"{sv['id']}_Body"
+    lods = make_lod1(sv, body, head_skin, face_obj, hair)
     select_only([head_skin, face_obj, hair], head_skin); bpy.ops.object.join(); head_skin.name = "Head"; head_skin.data.name = f"{sv['id']}_Head"
     final = [body, head_skin]
     for o in final:
@@ -609,9 +651,14 @@ def build(sv):
         for vg in list(o.vertex_groups):
             if vg.name not in bones: o.vertex_groups.remove(vg)
         o.parent = rig
+    for o in lods:
+        bones = set(b.name for b in rig.data.bones)
+        for vg in list(o.vertex_groups):
+            if vg.name not in bones: o.vertex_groups.remove(vg)
+        o.parent = rig
     # delete any leftovers (teeth/tongue/proxy...)
     for o in list(bpy.data.objects):
-        if o.type == "MESH" and o not in final: bpy.data.objects.remove(o, do_unlink=True)
+        if o.type == "MESH" and o not in final and o not in lods: bpy.data.objects.remove(o, do_unlink=True)
 
     # --- facts
     dg = bpy.context.evaluated_depsgraph_get()
@@ -619,9 +666,10 @@ def build(sv):
     top = max(zs)
     eye_pts = [rig.matrix_world @ v.co for v in head_skin.data.vertices]
     hb = rig.matrix_world @ headb.head_local
-    tris = {o.name: tri_count(o) for o in final}
+    tris = {o.name: tri_count(o) for o in final + lods}
     facts = dict(id=sv["id"], index=sv["index"], name_en=sv["name_en"], name_jp=sv["name_jp"], blurb=sv["blurb"],
-                 height=round(skin_top, 3), top_with_hair=round(top, 3), head_bone_z=round(hb.z, 3), tris=tris, total_tris=sum(tris.values()),
+                 height=round(skin_top, 3), top_with_hair=round(top, 3), head_bone_z=round(hb.z, 3), tris=tris,
+                 total_tris=sum(tri_count(o) for o in final), lod1_tris=sum(tri_count(o) for o in lods), hair_cards=bool(sv.get("hair_cards")),
                  materials=[m.name for o in final for m in o.data.materials])
     # eye centre: average of the eyeball vertices (face material slot index on the Head mesh, eye rect u<0.5,v>0.5)
     face_idx = [i for i, m in enumerate(head_skin.data.materials) if m.name.endswith("_Face")][0]
@@ -638,8 +686,8 @@ def build(sv):
     log(tag, "facts", facts)
 
     # --- export FBX
-    select_only([rig] + final, rig)
-    bpy.ops.export_scene.fbx(filepath=os.path.join(EXPORT, tag + ".fbx"), use_selection=True,
+    select_only([rig] + final + lods, rig)
+    bpy.ops.export_scene.fbx(filepath=os.path.join(EXPORT, tag + ".fbx"), use_selection=True, colors_type="SRGB",
                              object_types={"ARMATURE", "MESH"}, apply_unit_scale=True, apply_scale_options="FBX_SCALE_ALL",
                              axis_forward="-Z", axis_up="Y", add_leaf_bones=False, use_armature_deform_only=True,
                              bake_anim=False, mesh_smooth_type="OFF", use_tspace=True, use_mesh_modifiers=False,
@@ -647,8 +695,41 @@ def build(sv):
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(outdir, tag + ".blend"), compress=True)
     log(tag, "exported in", round(time.time() - t0, 1), "s")
     if not arg("--no-render"):
+        for o in lods: o.hide_render = True; o.hide_set(True)   # LOD1 overlaps LOD0 in the preview
         render_preview(sv, rig, final, tag)
     return facts
+
+
+def make_lod1(sv, body, head_skin, face_obj, hair):
+    """LOD1 (screen height < ~30 %): body+clothes and head skin collapsed to LOD1_RATIO, eyes/brows/lashes kept,
+    hair = the base cap only for card hair (cards would shred under decimation), else the hair decimated."""
+    def dup(o, name):
+        c = o.copy(); c.data = o.data.copy(); c.name = name
+        for col in o.users_collection: col.objects.link(c)
+        return c
+    def dec(o, ratio):
+        md = o.modifiers.new("Dec", "DECIMATE"); md.ratio = ratio; md.use_collapse_triangulate = True
+        while o.modifiers[0].name != md.name:
+            select_only([o]); bpy.ops.object.modifier_move_up(modifier=md.name)
+        apply_modifier(o, md.name)
+    b1 = dup(body, "Body_LOD1"); dec(b1, LOD1_RATIO)
+    h1 = dup(head_skin, "Head_LOD1"); dec(h1, LOD1_RATIO + 0.1)
+    f1 = dup(face_obj, "FaceLOD_tmp")
+    hr = dup(hair, "HairLOD_tmp")
+    nc = int(hair.get("hh_card_verts", 0))
+    if nc:
+        bm = bmesh.new(); bm.from_mesh(hr.data); bm.verts.ensure_lookup_table()
+        bmesh.ops.delete(bm, geom=[bm.verts[i] for i in range(nc)], context="VERTS")
+        bm.to_mesh(hr.data); bm.free()
+        if tri_count(hr) > 700: dec(hr, 700 / tri_count(hr))
+    else:
+        dec(hr, 0.4)
+    select_only([h1, f1, hr], h1); bpy.ops.object.join(); h1.name = "Head_LOD1"; h1.data.name = f"{sv['id']}_Head_LOD1"
+    for o in (b1, h1):
+        for m in list(o.modifiers):
+            if m.type != "ARMATURE": o.modifiers.remove(m)
+    log("LOD1 tris", tri_count(b1) + tri_count(h1))
+    return [b1, h1]
 
 
 # ------------------------------------------------------------------------------------------------ preview render
@@ -690,4 +771,5 @@ def main():
     log("DONE", [(f["id"], f["height"], f["total_tris"]) for f in all_facts])
 
 
-main()
+if __name__ == "__main__":   # build_hunter.py imports this file as a module
+    main()

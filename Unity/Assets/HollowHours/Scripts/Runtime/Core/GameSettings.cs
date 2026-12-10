@@ -49,5 +49,18 @@ namespace HollowHours.Core
             set { _vol = Mathf.Clamp01(value); PlayerPrefs.SetFloat("hh.vol", _vol.Value); AudioListener.volume = _vol.Value; Changed?.Invoke(); }
         }
         public static void Save() => PlayerPrefs.Save();
+
+        // review: the saved volume was only applied when the slider moved, so every launch started at 100 %.
+        // Also flush PlayerPrefs when the app loses focus (Android may kill a backgrounded app without OnApplicationQuit;
+        // the Title's Vol +/- buttons never call Save()).
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void ApplyOnBoot()
+        {
+            AudioListener.volume = MasterVolume;
+            Application.focusChanged -= OnFocusChanged;
+            Application.focusChanged += OnFocusChanged;
+        }
+
+        static void OnFocusChanged(bool focused) { if (!focused) PlayerPrefs.Save(); }
     }
 }

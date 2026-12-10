@@ -31,6 +31,7 @@ Status: **awaiting approval**. Nothing is built yet.
 | Budget | ₹0: free tools, free assets, free tiers |
 | Length | Part 1 ≈ 30–40 h of story, plus replayable trials |
 | Death | Down → revive once per trial → second down is permanent death of that survivor |
+| Leaving mid-night | Quitting or disconnecting does not escape a night: leave while downed → that survivor is lost; otherwise −1 Grace (settled on next load). See `docs/LOOP.md`. |
 | Voices | Story characters voiced (see §8) |
 
 ---

@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3d4387db68bbbb242a479ff605058471, type: 3}
+  m_Name: thread_02_last_train
+  m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Core.TrialDefinition
+  Id: thread_02_last_train
+  House: 2
+  Rank: 2
+  TitleJP: "\u7D42\u96FB"
+  TitleEN: Last Train
+  BlurbEN: The last train out of Shibuya will not stop. Restore the power, cut the dead weight loose, and brake before the end of the line.
+  BlurbJP: "\u6E0B\u8C37\u767A\u306E\u7D42\u96FB\u304C\u6B62\u307E\u3089\u306A\u3044\u3002\u96FB\u6E90\u3092\u623B\u3057\u3001\u91CD\u3044\u8ECA\u4E21\u3092\u5207\u308A\u96E2\u3057\u3001\u7D42\u70B9\u306E\u524D\u3067\u30D6\u30EC\u30FC\u30AD\u3092\u304B\u3051\u308D\u3002"
+  ScenePath: Assets/HollowHours/Scenes/LastTrain.unity
+  MinPlayers: 1
+  MaxPlayers: 6
+  StoryPath: 1
+  StoryOrder: 1
+  CardArt: {fileID: 0}
+  RevivesPerPlayer: 1

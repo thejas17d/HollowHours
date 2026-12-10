@@ -60,6 +60,7 @@ Material:
     - _HairShiftSecondary: -0.12
     - _HairSpecStrength: 0.45
     - _HairStrandAxis: 0
+    - _HairVertexColor: 0
     - _Metallic: 0
     - _Model: 0
     - _OcclusionStrength: 1

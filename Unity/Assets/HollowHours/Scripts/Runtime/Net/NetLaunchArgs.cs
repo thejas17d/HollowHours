@@ -17,6 +17,13 @@ namespace HollowHours.Net
     ///   -hh-quit &lt;seconds&gt;           hard quit after this long (safety for unattended runs)
     ///   -hh-shots &lt;dir&gt; [-hh-shot-every s]   windowed runs: save screenshots periodically (UI review)
     ///   -hh-name &lt;name&gt; -hh-survivor &lt;i&gt; -hh-distance &lt;metres&gt; (Last Train start distance override)
+    ///   -hh-loop                      campaign: host starts the hub night loop instead of a destination (bots vote, play, return)
+    ///   -hh-day &lt;seconds&gt;            day phase length (loop tests)
+    ///   -hh-nights &lt;n&gt;               bots finish after n nights (loop tests, default 1)
+    ///   -hh-vote &lt;trialId|dawn|first&gt; what the bots vote for at night (default first)
+    ///   -hh-variants &lt;a,b|all&gt;       force trial variants (any mode)
+    ///   -hh-trial-scene &lt;greybox|Scene&gt;  load this scene for the chosen trial (greybox = "&lt;Scene&gt;_Greybox")
+    ///   -hh-grace &lt;n&gt;                bots start with n days of Grace; -hh-keep-save keeps the bot save between runs
     /// </summary>
     public static class NetLaunchArgs
     {
@@ -31,6 +38,10 @@ namespace HollowHours.Net
         public static int Survivor = -1;
         public static float Distance;
         public static string ShotsDir;
+        public static bool Loop, KeepSave;
+        public static float DaySeconds = -1f;
+        public static int Nights = 1, StartGrace;
+        public static string Vote = "first", Variants, TrialScene;
         public static float ShotEvery = 5f;
         static bool _parsed;
 
@@ -59,12 +70,20 @@ namespace HollowHours.Net
                     case "-hh-survivor": int.TryParse(next, out Survivor); i++; break;
                     case "-hh-shots": ShotsDir = next; i++; break;
                     case "-hh-shot-every": float.TryParse(next, NumberStyles.Float, CultureInfo.InvariantCulture, out ShotEvery); i++; break;
+                    case "-hh-loop": Loop = true; break;
+                    case "-hh-keep-save": KeepSave = true; break;
+                    case "-hh-day": float.TryParse(next, NumberStyles.Float, CultureInfo.InvariantCulture, out DaySeconds); i++; break;
+                    case "-hh-nights": int.TryParse(next, out Nights); i++; break;
+                    case "-hh-grace": int.TryParse(next, out StartGrace); i++; break;
+                    case "-hh-vote": Vote = (next ?? "first").ToLowerInvariant(); i++; break;
+                    case "-hh-variants": Variants = next; i++; break;
+                    case "-hh-trial-scene": TrialScene = next; i++; break;
                     case "-hh-distance": float.TryParse(next, NumberStyles.Float, CultureInfo.InvariantCulture, out Distance); i++; break;
                     default: continue;
                 }
                 Any = true;
             }
-            if (Any) NetLog.Info($"launch args: solo={Solo} host={Host} join={JoinIp} port={Port} dest={Dest} wait={Wait} bot={Bot} scenario={Scenario} quit={QuitAfter}");
+            if (Any) NetLog.Info($"launch args: solo={Solo} host={Host} join={JoinIp} port={Port} dest={Dest} wait={Wait} bot={Bot} scenario={Scenario} quit={QuitAfter} loop={Loop} day={DaySeconds} nights={Nights} vote={Vote} variants={Variants} trialScene={TrialScene} grace={StartGrace}");
         }
     }
 

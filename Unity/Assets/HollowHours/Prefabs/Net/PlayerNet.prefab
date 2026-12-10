@@ -178,6 +178,8 @@ MonoBehaviour:
   reviveHoldSeconds: 4
   deadToShadeSeconds: 3.5
   reviveReach: 2.6
+  selfReviveDelay: 4
+  selfReviveHoldSeconds: 3
 --- !u!114 &5798215309189357310
 MonoBehaviour:
   m_ObjectHideFlags: 0

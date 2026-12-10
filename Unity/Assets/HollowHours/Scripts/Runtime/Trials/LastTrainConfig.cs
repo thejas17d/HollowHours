@@ -7,10 +7,11 @@ namespace HollowHours.Trials
     public class LastTrainConfig : ScriptableObject
     {
         [Header("Run")]
-        public float startDistance = 9000f;
+        // M3 retune for human players (docs/LOOP.md "Last Train tuning"): a realistic first solo run has ~1:20 spare.
+        public float startDistance = 7200f;
         public float startSpeedKmh = 95f;
         public float runawayStepKmh = 1f;
-        public float runawayIntervalSeconds = 15f;
+        public float runawayIntervalSeconds = 8f;
         public float maxSpeedKmh = 125f;
         public float brakeDecel = 1.1f;
 
@@ -19,11 +20,20 @@ namespace HollowHours.Trials
 
         [Header("Breaker (car 2)")]
         public float breakerHoldSeconds = 3f;
-        public float sparkPeriod = 4f;
+        public float sparkPeriod = 4.5f;
         public float sparkBurst = 1f;
         public float sparkWarn = 0.5f;
         [Tooltip("A hold due to finish within this many seconds of a burst counts as finished (latency/frame tolerance; the spec's 3 s safe window equals the 3 s hold).")]
         public float sparkGrace = 0.3f;
+
+        [Header("Variants")]
+        [Tooltip("jammed_release: a second pull by another player within this window frees the handle.")]
+        public float jamWindow = 6f;
+        [Tooltip("jammed_release: alone, pull again after this long.")]
+        public float jamSoloWait = 3f;
+        [Tooltip("blackout: lights out for blackoutSeconds at the end of every blackoutPeriod after the power returns.")]
+        public float blackoutPeriod = 60f;
+        public float blackoutSeconds = 7f;
 
         [Header("Uncoupling (cars 6, 5)")]
         public float releaseCountdown = 3f;

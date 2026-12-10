@@ -33,7 +33,7 @@ Teaches: move, look, TPP/FPP toggle, sprint, crouch, jump, context action, hold 
    PA (JP voice + EN subtitle): 「この列車は、終点まで停車いたしません。」 / "This train will not stop before the last station."
    LCDs: `終点まで 9.0 km` / `To terminus 9.0 km`, speed `95 km/h`. Objective: "Find a way to stop the train."
    Tutorial hints (first time only, small, fade): move/look, camera toggle, sprint, crouch.
-2. **Power (car 2):** cab brake console is dead. Breaker cabinet in car 2: hold action **3 s**. Sparks pulse every 4 s (1 s burst, audible + visible build-up 0.5 s before);
+2. **Power (car 2):** cab brake console is dead. Breaker cabinet in car 2: hold action **3 s**. Sparks pulse every 4.5 s (1 s burst, audible + visible build-up 0.5 s before);
    a player holding during a burst is **Downed** (teaches revive). Success → lights steady, LCDs show `重量超過 — ブレーキ不可` / "OVERWEIGHT — brake disabled".
 3. **Uncouple (cars 6 then 5):** PA: 「後部車両を切り離してください。」 / "Uncouple the rear cars."
    Pull `CTRL_Release_6` (tap). 3-second countdown on that car's LCDs and a klaxon, gangway doors lock open, then car 6 separates:
@@ -46,9 +46,9 @@ Teaches: move, look, TPP/FPP toggle, sprint, crouch, jump, context action, hold 
    **Fail:** distance 0 → crash: white flash, sound cut, everyone Dead → result card → retry from Wake.
 
 ## Numbers (ScriptableObject `LastTrainConfig`, tunable)
-start distance 9000 m · start speed 95 km/h · runaway +1 km/h every 15 s (max 125) · brake decel 1.1 m/s² ·
-breaker hold 3 s, spark period 4 s, burst 1 s · release countdown 3 s, separation accel 0.45 m/s² · lost at separation 3.5 m ·
-downed bleed-out 30 s · revive hold 4 s · one revive per player per trial. Solo dev target: clear with ~1:30 to spare; 4 players: ~2:30.
+start distance 7200 m · start speed 95 km/h · runaway +1 km/h every 8 s (max 125) · brake decel 1.1 m/s² ·
+breaker hold 3 s, spark period 4.5 s, burst 1 s · release countdown 3 s, separation accel 0.45 m/s² · lost at separation 3.5 m ·
+downed bleed-out 30 s · revive hold 4 s · one revive per player per trial. Tuned in M3 for human pace (model: `tools/last_train_model.py`, table in `docs/LOOP.md` §8): realistic solo ~1:21 spare, slow solo ~0:43, team of 4 ~1:53.
 
 ## Variants (later, M3)
 Breaker in a random car (2–4); one release handle jammed (needs two players); "lights fail every 60 s"; tunnel section with water.

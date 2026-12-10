@@ -94,7 +94,7 @@ namespace HollowHours.Game
             PingRpc(point);
         }
 
-        [Rpc(SendTo.Server)]
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)] // REVIEW R9
         void PingRpc(Vector3 point, RpcParams p = default)
         {
             if (_pingUsed.Value || _vitals == null || _vitals.State != VitalState.Shade) return;

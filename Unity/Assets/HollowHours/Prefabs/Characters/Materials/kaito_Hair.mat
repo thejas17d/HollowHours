@@ -49,7 +49,7 @@ Material:
     - _BumpScale: 1
     - _CavityStrength: 0.6
     - _Cull: 0
-    - _Cutoff: 0.3
+    - _Cutoff: 0.35
     - _DetailNormalScale: 0.35
     - _DetailTiling: 24
     - _EyeGlint: 0
@@ -59,10 +59,11 @@ Material:
     - _HairShiftPrimary: 0.08
     - _HairShiftSecondary: -0.12
     - _HairSpecStrength: 0.22
-    - _HairStrandAxis: 2
+    - _HairStrandAxis: 0
+    - _HairVertexColor: 1
     - _Metallic: 1
     - _Model: 2
-    - _OcclusionStrength: 1
+    - _OcclusionStrength: 0.85
     - _ScatterWidth: 0.55
     - _SheenStrength: 0.25
     - _Smoothness: 1

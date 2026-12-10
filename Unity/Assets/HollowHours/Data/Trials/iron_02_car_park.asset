@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3d4387db68bbbb242a479ff605058471, type: 3}
+  m_Name: iron_02_car_park
+  m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Core.TrialDefinition
+  Id: iron_02_car_park
+  House: 0
+  Rank: 2
+  TitleJP: "\u7ACB\u4F53\u99D0\u8ECA\u5834"
+  TitleEN: Car Park
+  BlurbEN: "Find four fuses and power the exit shutter. It hunts by sound \u2014 and every car can scream."
+  BlurbJP: "\u30D2\u30E5\u30FC\u30BA\u3092\u56DB\u3064\u96C6\u3081\u3001\u51FA\u53E3\u30B7\u30E3\u30C3\u30BF\u30FC\u306B\u96FB\u6E90\u3092\u623B\u305B\u3002\u5974\u306F\u97F3\u3067\u72E9\u308B\u3002\u8ECA\u306F\u3069\u308C\u3082\u53EB\u3073\u51FA\u3059\u3002"
+  ScenePath: Assets/HollowHours/Scenes/CarPark.unity
+  MinPlayers: 1
+  MaxPlayers: 6
+  StoryPath: 1
+  StoryOrder: 2
+  CardArt: {fileID: 0}
+  RevivesPerPlayer: 1

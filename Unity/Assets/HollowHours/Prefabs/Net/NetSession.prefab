@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 2084044623549828898}
   - component: {fileID: 2291915362186348615}
   - component: {fileID: 498910941393439291}
+  - component: {fileID: 369087444757549355}
   m_Layer: 0
   m_Name: NetSession
   m_TagString: Untagged
@@ -74,6 +75,28 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Net.NetSession
   ShowTopMostFoldoutHeaderGroup: 1
   Members:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+--- !u!114 &369087444757549355
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2257230411873244250}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e58ed77b87ee2f24cab86c6d86b13364, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Loop.Campaign
+  ShowTopMostFoldoutHeaderGroup: 1
+  config: {fileID: 11400000, guid: 8c30e2b605e6f684dabb9fe1d0e87aca, type: 2}
+  Lanterns:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+  Votes:
     UpdateTraits:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0

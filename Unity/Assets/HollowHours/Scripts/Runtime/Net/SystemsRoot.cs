@@ -21,6 +21,10 @@ namespace HollowHours.Net
         public TMP_FontAsset fontSans, fontSerif;
         public GameObject playerNetPrefab;
         public GameObject netSessionPrefab;
+        [Tooltip("Every TrialDefinition in the build (baked by NetBuilder). Referenced here so it is always loaded.")]
+        public HollowHours.Loop.TrialRegistry trialRegistry;
+        public HollowHours.Loop.LoopConfig loopConfig;
+        public HollowHours.Loop.LoopArt loopArt;
 
         /// <summary>Instantiate the Systems prefab once (Title boot, DevAutoStart).</summary>
         public static SystemsRoot Ensure(GameObject prefab)
@@ -44,6 +48,8 @@ namespace HollowHours.Net
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             HudKit.Sans = fontSans; HudKit.Serif = fontSerif; HudKit.ResetFontCache();
             if (catalog != null) { /* referencing the asset loads it; its OnEnable sets SurvivorCatalog.Instance */ }
+            HollowHours.Loop.TrialRegistry.Use(trialRegistry);
+            HollowHours.Loop.LoopArt.Use(loopArt);
             SaveSystem.Load();
 
             bool playerRig = PlayerTypes.CameraRig != null && GetComponentInChildren(PlayerTypes.CameraRig, true) != null;

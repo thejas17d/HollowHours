@@ -180,3 +180,25 @@ Noto Serif JP for titles/subtitle speaker names. Japanese line above, English su
 - `python -I tools/cs_check.py` passes; your `BuildAll()` runs in batchmode without errors or new warnings you could fix.
 - You looked at the result (renders/screenshots) and judged it against the quality bar honestly.
 - Final report lists: files created/changed, how to rebuild, third-party assets + licences (also in `docs/CREDITS.md`), known issues, requests for other owners.
+
+---
+## Wave 2 (M3) — ownership and rules (supersedes the wave-1 owner names where they overlap)
+Wave-1 owners are finished; their areas pass to these owners. Same machine rules as above, plus:
+- **Unity runs:** wait until `.locks/unity.lock` is free *before* starting a foreground run (the tool call times out at 10 min, lock wait included). Prefer runs < 8 min. Only the lead does full bakes and APKs. Draft bakes only.
+- **Memory:** background jobs are killed by the harness under memory pressure. If one of yours is killed, you may retry once if ≥ 4 GB is free; otherwise report it.
+- **Trials register themselves:** create `Assets/HollowHours/Data/Trials/<Id>.asset` (`HollowHours.Core.TrialDefinition`) from your builder and add your scene to the build settings scene list (append; never remove others). Do not edit the lobby/destination code — the loop owner discovers every TrialDefinition.
+- Each trial's gameplay logic subclasses `HollowHours.Trials.TrialController` (read `Scripts/Runtime/Trials/TrialController.cs`, `LastTrainTrial.cs`, `docs/NET.md` first) and uses `PlayerVitals`, `Subtitles`, `GameHUD` APIs like Last Train does. Server-authoritative.
+
+| Owner | Owns |
+|---|---|
+| **loop** | everything net owned (`Scripts/Runtime/Net/`, `Game/`, `Trials/` *base + LastTrain*, `Editor/Net/`, `Prefabs/Net/`, `Prefabs/Systems/`, `Scenes/Title.unity`, `LastTrain_Greybox.unity`, `Data/Trials/LastTrainConfig`), plus new `Scripts/Runtime/Loop/`, `Data/Loop/` |
+| **carpark-logic** | `Scripts/Runtime/Trials/CarPark/`, `Scripts/Runtime/AI/`, `Scripts/Editor/CarPark/CarParkLogicBuilder.cs`, `Scenes/CarPark_Greybox.unity`, `Data/Trials/iron_02_car_park.asset`, `Data/Trials/CarParkConfig.asset` |
+| **carpark-art** | `tools/blender/build_carpark.py` (+ `carpark_*.py`), `Scripts/Editor/CarPark/CarParkBuilder.cs`, `Scenes/CarPark.unity` (+ its lighting assets), `Art/CarPark/`, `Materials/CarPark/`, `Shaders/CarPark/` |
+| **character** | as wave 1, plus `Prefabs/Characters/Hunter.prefab`, `Animation/HH_Hunter.controller` |
+| **vending** | the Glass II trial end to end: `docs/trials/VENDING.md`, `tools/blender/build_vending*.py`, `Scripts/Runtime/Trials/Vending/`, `Scripts/Editor/Vending/`, `Scenes/Vending*.unity`, `Art/Vending/`, `Materials/Vending/`, `Data/Trials/glass_02_vending*` |
+| **ledger** | the Masks III trial end to end: `docs/trials/LEDGER.md`, `tools/blender/build_ledger*.py`, `Scripts/Runtime/Trials/Ledger/`, `Scripts/Editor/Ledger/`, `Scenes/Ledger*.unity`, `Art/Ledger/`, `Materials/Ledger/`, `Data/Trials/masks_03_ledger*` |
+| **audio** | `tools/audio/`, `Scripts/Runtime/Audio/`, `Scripts/Editor/Audio/`, `Art/Audio/` (generated, git-ignored) + `Audio/` (tracked small assets, mixer), `Data/Audio/`, `docs/AUDIO.md` |
+| **review** | `docs/REVIEW.md`, `docs/PERF.md`; read-only elsewhere — files findings into `docs/coord/INBOX.md` addressed to the owner; may fix only lead-owned files |
+| **visuals, train, player** | (wave-1 owners, idle) — their files are frozen unless the lead reassigns; send requests to the lead via INBOX |
+
+Shared APIs added by the lead: `HollowHours.Core.TrialDefinition` (+ `House` enum).

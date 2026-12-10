@@ -148,7 +148,7 @@ namespace HollowHours.Net
             InteractAnimRpc((byte)anim);
         }
 
-        [Rpc(SendTo.NotMe)]
+        [Rpc(SendTo.NotMe, InvokePermission = RpcInvokePermission.Owner)] // REVIEW R9
         void InteractAnimRpc(byte anim) => Link.PlayInteract((InteractAnim)anim);
 
         /// <summary>Owner: kneeling-revive pose on/off (synced through the flags).</summary>
@@ -170,7 +170,7 @@ namespace HollowHours.Net
         }
 
         /// <summary>Server: move this player (spawn fix-ups). Sent to the owner, who owns the transform.</summary>
-        [Rpc(SendTo.Owner)]
+        [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)] // REVIEW R9: only the server moves players
         public void TeleportRpc(Vector3 pos, Quaternion rot) => Link.Teleport(pos, rot);
     }
 }

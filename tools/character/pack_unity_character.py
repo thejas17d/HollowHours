@@ -4,6 +4,7 @@
 
 Run after build_survivors.py / convert_anims.py, before HollowHours.EditorTools.CharacterBuilder.BuildAll().
   art/character/export/Survivor_NN_<id>.fbx|.json + Survivor_NN_<id>/*.png -> Unity/Assets/HollowHours/Art/Characters/Survivor_NN_<id>/
+  art/character/export/Hunter.fbx|.json + Hunter/*.png                  -> Unity/Assets/HollowHours/Art/Characters/Hunter/
   art/anim/fbx/*.fbx + art/anim/bvh/manifest.json                        -> Unity/Assets/HollowHours/Art/Animations/Mocap/
   Quaternius UAL1/UAL2 Unity FBX (from art/anim/dl/*.zip)               -> Unity/Assets/HollowHours/Art/Animations/UAL/
 Only changed files are copied (size + mtime), so Unity does not re-import untouched assets.
@@ -11,7 +12,7 @@ Only changed files are copied (size + mtime), so Unity does not re-import untouc
 Two maps are post-processed on the way (numpy + Pillow; re-done when the source or this script changes):
   *_Skin_Mask.png  R = regional blood flush / thin skin (lips, cheeks, nose tip, ears) painted in the fixed MakeHuman
                    body UV layout (replaces the albedo-redness guess, which tinted the whole body); A += lip gloss
-  *_Hair_Albedo.png alpha broken up along the strands (dark gaps between strands lose coverage) so hair cards read
+  *_Hair_Albedo.png (MakeHuman hair only, not the generated strand cards) alpha broken up along the strands (dark gaps between strands lose coverage) so hair cards read
                    as strands instead of a solid shell; mio's heavy lashes (Face atlas) are thinned
   *_Skin_Albedo.png the painted stubble/scalp area of the head is tinted to the hair colour, so the gaps between hair
                    strands show dark roots instead of bare (orange-lit) skin
@@ -182,11 +183,22 @@ def main():
             elif base.endswith("_Skin_Mask.png"):
                 put_skin_mask(png, dst)
             elif base.endswith("_Hair_Albedo.png"):
-                put_hair(png, dst)
+                if os.path.exists(os.path.join(ART, "character", "hair", base.split("_")[0] + "_cards.png")):
+                    put(png, dst)          # generated strand cards: already strand alpha
+                else:
+                    put_hair(png, dst)
             elif base.endswith("_Face_Albedo.png"):
                 put_face(png, dst, LASH_ALPHA.get(base.split("_")[0], 1.0))
             else:
                 put(png, dst)
+    # the hunter (build_hunter.py): FBX + JSON + cloth atlas
+    hfbx = os.path.join(exp, "Hunter.fbx")
+    if os.path.exists(hfbx):
+        out = os.path.join(DST, "Characters", "Hunter")
+        put(hfbx, os.path.join(out, "Hunter.fbx"))
+        put(os.path.join(exp, "Hunter.json"), os.path.join(out, "Hunter.json"))
+        for png in glob.glob(os.path.join(exp, "Hunter", "*.png")):
+            put(png, os.path.join(out, os.path.basename(png)))
     anims = sorted(glob.glob(os.path.join(ART, "anim", "fbx", "*.fbx")))
     if not anims:
         sys.exit("no clips in art/anim/fbx - run prep_mocap.py and convert_anims.py first")

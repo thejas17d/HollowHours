@@ -60,9 +60,10 @@ Material:
     - _HairShiftSecondary: -0.12
     - _HairSpecStrength: 0.22
     - _HairStrandAxis: 2
+    - _HairVertexColor: 1
     - _Metallic: 1
     - _Model: 2
-    - _OcclusionStrength: 1
+    - _OcclusionStrength: 0.85
     - _ScatterWidth: 0.55
     - _SheenStrength: 0.25
     - _Smoothness: 1

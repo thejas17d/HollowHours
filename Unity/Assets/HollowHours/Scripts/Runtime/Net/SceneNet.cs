@@ -27,10 +27,27 @@ namespace HollowHours.Net
         bool _serverInit, _trialSpawned;
         Transform[] _spawns;
 
-        void Awake() { Instance = this; }
+        bool _inert, _leaving;
+        int _loadSerial = -1;
+
+        void Awake()
+        {
+            // REVIEW R1: inside the Title's additive backdrop this scene is decoration only (no HUD, camera, input, spawns).
+            if (TitleScreen.IsBackdrop(gameObject.scene)) { _inert = true; enabled = false; return; }
+            Instance = this;
+        }
 
         void Start()
         {
+            if (_inert) return;
+            if (TitleScreen.IsBackdrop(gameObject.scene))
+            {
+                _inert = true; enabled = false;
+                if (Instance == this) Instance = null;
+                NetLog.Info($"SceneNet in the Title backdrop '{gameObject.scene.name}' stays inert");
+                return;
+            }
+            AudioListener.volume = HollowHours.Core.GameSettings.MasterVolume; // never carry a trial's crash silence into a new scene (R3)
             DisableLegacyRig();
             var hud = GameHUD.Instance;
             if (hud != null) { hud.ResetForScene(); hud.SetGameplayVisible(true); }
@@ -41,6 +58,7 @@ namespace HollowHours.Net
 
         void OnDestroy()
         {
+            if (_inert) return;
             if (Instance == this) Instance = null;
             if (_nm != null && _nm.SceneManager != null) _nm.SceneManager.OnSceneEvent -= OnSceneEvent;
             GameHUD.Instance?.SetGameplayVisible(false);
@@ -69,6 +87,13 @@ namespace HollowHours.Net
                     t.GetComponent<NetworkObject>().Spawn(destroyWithScene: true);
                 }
             }
+            if (_loadSerial < 0) _loadSerial = SceneFlow.LoadSerial;
+            else if (!_leaving && _loadSerial != SceneFlow.LoadSerial)
+            {
+                _leaving = true;
+                NetLog.Event("scene", $"leaving '{gameObject.scene.name}' (no more spawns here)");
+            }
+            if (_leaving) return;
             foreach (var id in _nm.ConnectedClientsIds)
             {
                 if (!_ready.Contains(id)) continue;
@@ -78,6 +103,13 @@ namespace HollowHours.Net
 
         void OnSceneEvent(SceneEvent e)
         {
+            // the server is moving everyone to another scene: players despawn with this one; never respawn them here
+            if (!_leaving && ((e.SceneEventType == SceneEventType.Load && e.SceneName != gameObject.scene.name) ||
+                              (e.SceneEventType == SceneEventType.Unload && e.SceneName == gameObject.scene.name)))
+            {
+                _leaving = true;
+                NetLog.Event("scene", $"leaving '{gameObject.scene.name}' (no more spawns here)");
+            }
             switch (e.SceneEventType)
             {
                 case SceneEventType.LoadComplete:
@@ -110,6 +142,12 @@ namespace HollowHours.Net
             if (sync != null) sync.ServerInit(name, survivor, slot);
             go.GetComponent<NetworkObject>().SpawnAsPlayerObject(clientId, destroyWithScene: true);
             NetLog.Event("spawn", $"server spawned client{clientId} at slot {slot} {sp.pos}");
+            // Loop: a survivor who died earlier tonight (red light) only watches this trial, as a Shade, until dawn.
+            if (!SceneFlow.IsHub(gameObject.scene.name) && HollowHours.Loop.Campaign.IsShadeMember(clientId))
+            {
+                var pv = go.GetComponent<PlayerVitals>();
+                if (pv != null) pv.ServerSetShade("lost before tonight's trial");
+            }
         }
 
         (Vector3 pos, Quaternion rot) SpawnPose(int slot)

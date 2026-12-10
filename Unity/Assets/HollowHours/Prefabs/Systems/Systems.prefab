@@ -128,6 +128,9 @@ MonoBehaviour:
   fontSerif: {fileID: 11400000, guid: 4218028f7c008cc40b69e63598c39e67, type: 2}
   playerNetPrefab: {fileID: 4798617957642197223, guid: 9ea76f7b07e49604b9b42a4a12381044, type: 3}
   netSessionPrefab: {fileID: 2257230411873244250, guid: 5b3cb9ff03db4f440a360735db418cb2, type: 3}
+  trialRegistry: {fileID: 11400000, guid: ef3238709a8ad6d4496df0c9bb021aef, type: 2}
+  loopConfig: {fileID: 11400000, guid: 8c30e2b605e6f684dabb9fe1d0e87aca, type: 2}
+  loopArt: {fileID: 11400000, guid: c313f16a3af18bb45a0c812c3a4ad5cb, type: 2}
 --- !u!114 &5366379261697670920
 MonoBehaviour:
   m_ObjectHideFlags: 0

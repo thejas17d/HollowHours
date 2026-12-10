@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text;
 using HollowHours.Core;
+using HollowHours.Loop;
 using HollowHours.Net;
 using HollowHours.Trials;
 using UnityEngine;
@@ -23,7 +24,11 @@ namespace HollowHours.Game
         Image _black, _flash, _vignette;
         float _blackTarget, _blackSpeed = 1f, _blackDelay, _flashA, _flashDecay = 1f;
 
-        HText _graceJP, _graceEN, _seals;
+        HText _graceJP, _graceEN, _seals, _graceWarn, _variantsText, _hostBanner;
+        Button _selfRevive;
+        Image _selfReviveBar;
+        bool _selfHolding;
+        float _selfHoldT;
         HText _objJP, _objEN;
         Image _objRule;
         RectTransform _lcdPanel;
@@ -64,7 +69,7 @@ namespace HollowHours.Game
 
         RectTransform _result;
         HText _resHeadJP, _resHeadEN, _resTitle, _resReason, _resTime, _resPlayers, _resGrace, _resSeal, _resWait;
-        Button _resRetry, _resLobby, _resLeave;
+        Button _resRetry, _resLobby, _resLeave, _resDawn;
 
         RectTransform _pause;
         Button _pauseBtn;
@@ -106,6 +111,8 @@ namespace HollowHours.Game
             Place(_graceEN.rect, new Vector2(0, 1), new Vector2(0, 1), new Vector2(66, -100), new Vector2(520, 34));
             _seals = HudKit.Text(_gameplay, "Seals", 20, TextAnchor.UpperLeft, HudKit.Face.Sans, new Color(HudKit.Ink.r, HudKit.Ink.g, HudKit.Ink.b, 0.45f));
             Place(_seals.rect, new Vector2(0, 1), new Vector2(0, 1), new Vector2(66, -134), new Vector2(520, 30));
+            _graceWarn = HudKit.Text(_gameplay, "GraceWarn", 20, TextAnchor.UpperLeft, HudKit.Face.Sans, HudKit.Accent);
+            Place(_graceWarn.rect, new Vector2(0, 1), new Vector2(0, 1), new Vector2(66, -166), new Vector2(560, 60));
 
             // ---- Objective (top centre)
             _objRule = HudKit.Rule(_gameplay, "ObjRule", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -36), new Vector2(84, 2), new Color(HudKit.Accent.r, HudKit.Accent.g, HudKit.Accent.b, 0.9f));
@@ -113,11 +120,18 @@ namespace HollowHours.Game
             Place(_objJP.rect, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -48), new Vector2(1100, 34), new Vector2(0.5f, 1));
             _objEN = HudKit.Text(_gameplay, "ObjEN", 32, TextAnchor.UpperCenter, HudKit.Face.Sans, HudKit.Ink);
             Place(_objEN.rect, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -84), new Vector2(1100, 44), new Vector2(0.5f, 1));
+            // REVIEW R6: the host has gone quiet (app backgrounded / connection failing)
+            _hostBanner = HudKit.Text(_safe, "HostBanner", 26, TextAnchor.MiddleCenter, HudKit.Face.Sans, HudKit.Ink);
+            Place(_hostBanner.rect, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -150), new Vector2(1300, 80), new Vector2(0.5f, 1));
+            _hostBanner.text = "";
 
             // ---- LCD readouts (top right)
             _lcdPanel = HudKit.Rect(_gameplay, "LCD", new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-56, -36), new Vector2(340, 10));
             var lcdBack = _lcdPanel.gameObject.AddComponent<Image>();
             lcdBack.sprite = HudKit.RoundedSprite; lcdBack.type = Image.Type.Sliced; lcdBack.color = HudKit.LcdBack; lcdBack.raycastTarget = false;
+            // active trial variants, under the LCD panel
+            _variantsText = HudKit.Text(_gameplay, "Variants", 19, TextAnchor.UpperRight, HudKit.Face.Sans, new Color(HudKit.Accent.r, HudKit.Accent.g, HudKit.Accent.b, 0.9f));
+            Place(_variantsText.rect, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-58, -260), new Vector2(560, 80), new Vector2(1, 1));
 
             // ---- Shared progress (e.g. both brakes)
             _progress = HudKit.Rect(_gameplay, "Progress", new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -150), new Vector2(620, 70));
@@ -160,6 +174,15 @@ namespace HollowHours.Game
             _downRevive = HudKit.Text(_downed, "Revive", 26, TextAnchor.MiddleCenter, HudKit.Face.Sans, HudKit.Ink);
             Place(_downRevive.rect, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -275), new Vector2(900, 40));
             _downBar = HudKit.Bar(_downed, "ReviveBar", new Vector2(0, -150), new Vector2(520, 6), HudKit.Ink);
+            // nobody standing to help: get up alone (uses the one revive) — press and hold
+            _selfRevive = HudKit.Button(_downed, "SelfRevive", "長押しで自力で起き上がる", "Hold to get up on your own", null, new Vector2(560, 104));
+            Place((RectTransform)_selfRevive.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, -130), new Vector2(560, 104), new Vector2(0.5f, 0));
+            var trig = _selfRevive.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
+            AddTrigger(trig, UnityEngine.EventSystems.EventTriggerType.PointerDown, () => SetSelfHold(true));
+            AddTrigger(trig, UnityEngine.EventSystems.EventTriggerType.PointerUp, () => SetSelfHold(false));
+            AddTrigger(trig, UnityEngine.EventSystems.EventTriggerType.PointerExit, () => SetSelfHold(false));
+            _selfReviveBar = HudKit.Bar(_selfRevive.transform, "Bar", new Vector2(0, -44), new Vector2(480, 4), HudKit.Accent);
+            _selfRevive.gameObject.SetActive(false);
             _downed.gameObject.SetActive(false);
 
             // ---- Reviving someone (reviver)
@@ -247,6 +270,8 @@ namespace HollowHours.Game
             Place(_resSeal.rect, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 220), new Vector2(1000, 36), new Vector2(0.5f, 0));
 
             _resRetry = HudKit.Button(card, "Retry", "もう一度", "Retry", () => TrialController.Active?.RequestRetry(), new Vector2(300, 110), true);
+            _resDawn = HudKit.Button(card, "Dawn", "夜明けへ", "On to dawn", () => TrialController.Active?.RequestContinue(), new Vector2(420, 110), true);
+            Place((RectTransform)_resDawn.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-230, 60), new Vector2(420, 110), new Vector2(0.5f, 0));
             Place((RectTransform)_resRetry.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-330, 60), new Vector2(300, 110), new Vector2(0.5f, 0));
             _resLobby = HudKit.Button(card, "Lobby", "ロビーへ", "Back to lobby", () => TrialController.Active?.RequestLobby(), new Vector2(300, 110));
             Place((RectTransform)_resLobby.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 60), new Vector2(300, 110), new Vector2(0.5f, 0));
@@ -255,6 +280,13 @@ namespace HollowHours.Game
             _resWait = HudKit.Text(card, "Wait", 24, TextAnchor.MiddleCenter, HudKit.Face.Sans, HudKit.InkDim);
             Place(_resWait.rect, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-165, 100), new Vector2(620, 40), new Vector2(0.5f, 0.5f));
             _result.gameObject.SetActive(false);
+        }
+
+        static void AddTrigger(UnityEngine.EventSystems.EventTrigger t, UnityEngine.EventSystems.EventTriggerType type, System.Action a)
+        {
+            var e = new UnityEngine.EventSystems.EventTrigger.Entry { eventID = type };
+            e.callback.AddListener(_ => a());
+            t.triggers.Add(e);
         }
 
         static void Place(RectTransform r, Vector2 aMin, Vector2 aMax, Vector2 pos, Vector2 size, Vector2? pivot = null)
@@ -325,15 +357,40 @@ namespace HollowHours.Game
                 sb.Append(p.DisplayName).Append("   —   ").Append(st).Append('\n');
             }
             _resPlayers.text = sb.ToString();
-            if (o.Cleared && o.Survived) _resGrace.text = $"{Grace.LabelJP(o.GraceBefore)}  →  {Grace.LabelJP(o.GraceAfter)}   <size=22>(+{o.GraceAfter - o.GraceBefore} Grace)</size>";
-            else if (!o.Survived) _resGrace.text = $"このサバイバーは失われた。<size=22>  This survivor is lost. Next survivor: {Grace.LabelEN(o.GraceAfter)}</size>";
-            else _resGrace.text = $"{Grace.LabelJP(o.GraceAfter)}   <size=22>{Grace.LabelEN(o.GraceAfter)}</size>";
-            _resSeal.text = o.Cleared && o.Survived ? (o.NewSeal ? $"新しい印を得た — Seal earned: {o.SealId}" : $"印 — Seal already held: {o.SealId}") : "";
+            var def = t.Definition;
+            string sealName = def != null ? $"{def.TitleJP}  {def.TitleEN}" : o.SealId;
+            if (o.Late)
+            {
+                _resGrace.text = "参加する前に終わった   <size=22>This trial ended before you arrived. Nothing changes for you.</size>";
+                _resSeal.text = "";
+            }
+            else if (o.Practice)
+            {
+                _resGrace.text = "練習 — 猶予と印は変わらない   <size=22>Practice — Grace and Seals are unchanged</size>";
+                _resSeal.text = "";
+            }
+            else if (o.WasShade)
+            {
+                _resGrace.text = "影として見届けた   <size=22>You watched as a Shade. A new survivor wakes at dawn.</size>";
+                _resSeal.text = "";
+            }
+            else
+            {
+                if (o.Cleared && o.Survived) _resGrace.text = $"{Grace.LabelJP(o.GraceBefore)}  →  {Grace.LabelJP(o.GraceAfter)}   <size=22>(+{o.GraceAfter - o.GraceBefore} Grace)</size>";
+                else if (!o.Survived) _resGrace.text = $"このサバイバーは失われた。<size=22>  This survivor is lost. A new one wakes at dawn ({Grace.LabelEN(Grace.StartDays)}).</size>";
+                else _resGrace.text = $"{Grace.LabelJP(o.GraceAfter)} — 夜明けに1日減る   <size=22>Not cleared: one day of Grace is lost at dawn.</size>";
+                _resSeal.text = o.Cleared && o.Survived ? (o.NewSeal ? $"新しい印を得た — Seal earned: {sealName}" : $"印はすでにある — Seal already held: {sealName}") : "";
+            }
+            string vars = TrialVariants.Names(t.DefinitionId, t.Variants, false);
+            if (!string.IsNullOrEmpty(vars)) _resTitle.text += $"\n<size=20><color=#C8283A>変則  {TrialVariants.Names(t.DefinitionId, t.Variants, true)}  ·  {vars}</color></size>";
             bool host = t.LocalIsHost;
-            _resRetry.gameObject.SetActive(host);
-            _resLobby.gameObject.SetActive(host);
+            bool campaign = t.CountsForProgress;
+            _resRetry.gameObject.SetActive(host && !campaign);
+            _resLobby.gameObject.SetActive(host && !campaign);
+            _resDawn.gameObject.SetActive(host && campaign);
+            ((RectTransform)_resLeave.transform).anchoredPosition = new Vector2(campaign ? 230 : 330, 60);
             _resWait.SetActive(!host);
-            _resWait.text = "ホストの選択を待っています…  Waiting for the host…";
+            _resWait.text = campaign ? "ホストが夜明けへ進むのを待っています…  Waiting for the host…" : "ホストの選択を待っています…  Waiting for the host…";
             RigLink.InputEnabled = false;
         }
 
@@ -349,9 +406,53 @@ namespace HollowHours.Game
         void RefreshGrace()
         {
             int d = Grace.Days;
-            _graceJP.text = Grace.LabelJP(d);
-            _graceEN.text = Grace.LabelEN(d);
+            if (SaveSystem.Data.awaitingNewSurvivor)
+            {
+                _graceJP.text = "影";
+                _graceEN.text = "Shade — a new survivor wakes at dawn";
+            }
+            else
+            {
+                _graceJP.text = Grace.LabelJP(d);
+                _graceEN.text = Grace.LabelEN(d);
+            }
             _seals.text = Seals.Count > 0 ? $"印 {Seals.Count}  ·  Seals {Seals.Count}" : "";
+        }
+
+        void UpdateHostBanner()
+        {
+            var s = NetSession.Instance;
+            float silent = s != null ? s.HostSilentSeconds : 0f;
+            if (silent < 2f) { _hostBanner.text = ""; return; }
+            float left = Mathf.Max(0f, 30f - silent);
+            _hostBanner.text = $"<color=#C8283A>●</color> ホストの応答がない — 再開を待っている（{Mathf.CeilToInt(left)}秒）\n" +
+                               "<size=19>The host's game is paused or their connection is weak. Waiting for them to come back.</size>";
+        }
+
+        /// <summary>Grace warnings: the last night, and the red light.</summary>
+        void UpdateGraceWarning()
+        {
+            var me = PlayerVitals.Local;
+            string w = "";
+            float pulse = 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 2.2f));
+            if (me != null && me.IsSpawned && me.IsDoomed && me.IsAliveOrDowned)
+            {
+                w = "赤い光が降りている\n<size=17>The red light is on you.</size>";
+                _graceJP.color = new Color(HudKit.Accent.r, HudKit.Accent.g, HudKit.Accent.b, pulse);
+                _graceJP.text = Grace.LabelJP(0); _graceEN.text = Grace.LabelEN(0);
+            }
+            else
+            {
+                _graceJP.color = HudKit.Accent;
+                var loop = Campaign.Instance;
+                bool campaign = loop != null && (loop.InHubLoop || loop.IsCampaignTrial);
+                if (campaign && !SaveSystem.Data.awaitingNewSurvivor && Grace.Days == 1 && loop.P != LoopPhase.Dawn)
+                {
+                    w = "最後の夜 — 今夜ランタンを越えなければ、夜明けに赤い光が来る\n<size=17>Last night: clear a Lantern tonight, or the red light comes at dawn.</size>";
+                    _graceWarn.alpha = pulse;
+                }
+            }
+            _graceWarn.text = w;
         }
 
         void OnSubtitle(string speaker, string jp, string en, float seconds)
@@ -399,6 +500,8 @@ namespace HollowHours.Game
             _hintJP.alpha = ha * 0.7f; _hintEN.alpha = ha;
 
             UpdateTrial();
+            UpdateGraceWarning();
+            UpdateHostBanner();
             UpdateVitals(dt);
             UpdatePing(now);
             UpdateDevPrompt();
@@ -410,10 +513,20 @@ namespace HollowHours.Game
 
         void UpdateTrial()
         {
-            var t = TrialController.Active;
-            bool has = t != null && t.IsSpawned;
+            var tc = TrialController.Active;
+            IHudSource t = tc != null && tc.IsSpawned ? tc : HudSources.Ambient;
+            if (t is Object uo && uo == null) t = null;
+            if (t != null && t != (IHudSource)tc)
+            {
+                // ambient (hub): only while it has something to say
+                _readouts.Clear(); t.GetReadouts(_readouts);
+                if (_readouts.Count == 0 && string.IsNullOrEmpty(t.ObjectiveEN)) t = null;
+            }
+            bool has = t != null;
             _objJP.SetActive(has); _objEN.SetActive(has); _objRule.gameObject.SetActive(has && !string.IsNullOrEmpty(t.ObjectiveEN));
             _lcdPanel.gameObject.SetActive(has);
+            string vjp = tc != null && tc.IsSpawned ? TrialVariants.Names(tc.DefinitionId, tc.Variants, true) : "";
+            _variantsText.text = string.IsNullOrEmpty(vjp) ? "" : $"変則  {vjp}\n<size=16>{TrialVariants.Names(tc.DefinitionId, tc.Variants, false)}</size>";
             if (!has) { _progress.gameObject.SetActive(false); return; }
             _objJP.text = t.ObjectiveJP;
             _objEN.text = t.ObjectiveEN;
@@ -441,6 +554,7 @@ namespace HollowHours.Game
                 _lcdRows[i].value.color = c;
             }
             _lcdPanel.sizeDelta = new Vector2(340, 24 + _readouts.Count * 72);
+            _variantsText.rect.anchoredPosition = new Vector2(-58, -36 - (24 + _readouts.Count * 72) - 14);
 
             bool prog = t.GetProgress(out var pjp, out var pen, out var pv);
             _progress.gameObject.SetActive(prog);
@@ -468,10 +582,12 @@ namespace HollowHours.Game
                 _downBar.transform.parent.gameObject.SetActive(rev);
                 _downBar.fillAmount = me.ReviveProgress;
                 var who = rev ? PlayerNetSync.ForClient(me.ReviverClientId) : null;
-                _downRevive.text = rev ? $"{who?.DisplayName} が助け起こしている…  Being revived" : "";
+                _downRevive.text = me.SelfReviving ? "起き上がっている…  Getting up" : rev ? $"{who?.DisplayName} が助け起こしている…  Being revived" : "";
+                UpdateSelfRevive(me, dt);
             }
             else if (dead)
             {
+                _selfRevive.gameObject.SetActive(false);
                 _downTitle.text = "死亡 — LOST";
                 _downTimer.text = "";
                 _downHint.text = $"{me.Cause}\n<size=22>You will watch the others as a Shade.</size>";
@@ -501,6 +617,47 @@ namespace HollowHours.Game
                 _shadeWatching.text = sc != null && !string.IsNullOrEmpty(sc.TargetName) ? $"{sc.TargetName} を見守っている  ·  Watching {sc.TargetName}   (tap to switch)" : "";
                 _pingBtn.interactable = sc != null && sc.PingAvailable;
             }
+        }
+
+        /// <summary>Alone and downed: press and hold the button (or E) to get up; uses the one revive.</summary>
+        void UpdateSelfRevive(PlayerVitals me, float dt)
+        {
+            bool alone = me.CanSelfRevive || me.SelfReviving;
+            float wait = me.SelfReviveIn;
+            bool show = alone || (wait > 0f && !me.BeingRevived && NoTeammateStanding(me));
+            _selfRevive.gameObject.SetActive(show);
+            if (!show) { if (_selfHolding) SetSelfHold(false); return; }
+            _selfRevive.interactable = alone;
+            if (!alone) HudKit.SetButtonText(_selfRevive, $"誰もいない — {Mathf.CeilToInt(wait)}秒後に自力で起き上がれる", "Nobody is coming. You can get up on your own soon.");
+            else HudKit.SetButtonText(_selfRevive, "長押しで自力で起き上がる（復活1回分）", "Hold to get up on your own (uses your revive)");
+            var kb = Keyboard.current;
+            if (kb != null && alone)
+            {
+                if (kb.eKey.wasPressedThisFrame) SetSelfHold(true);
+                if (kb.eKey.wasReleasedThisFrame) SetSelfHold(false);
+            }
+            if (_selfHolding)
+            {
+                _selfHoldT += dt;
+                if (_selfHoldT >= me.selfReviveHoldSeconds + 0.1f) { me.CompleteSelfReviveRpc(); _selfHolding = false; }
+            }
+            _selfReviveBar.fillAmount = me.SelfReviving ? me.ReviveProgress : 0f;
+        }
+
+        static bool NoTeammateStanding(PlayerVitals me)
+        {
+            foreach (var v in PlayerVitals.All) if (v != null && v != me && v.IsAlive) return false;
+            return true;
+        }
+
+        void SetSelfHold(bool on)
+        {
+            var me = PlayerVitals.Local;
+            if (me == null || !me.IsSpawned) { _selfHolding = false; return; }
+            if (on && !me.CanSelfRevive) return;
+            if (on == _selfHolding) return;
+            _selfHolding = on; _selfHoldT = 0f;
+            me.SelfReviveRpc(on);
         }
 
         void UpdatePing(float now)
@@ -547,6 +704,7 @@ namespace HollowHours.Game
         /// <summary>Called by SceneFlow when a gameplay scene starts/ends.</summary>
         public void ResetForScene()
         {
+            _selfHolding = false;
             _result.gameObject.SetActive(false);
             _pause.gameObject.SetActive(false);
             _pingUntil = 0; _toastUntil = 0;

@@ -1,6 +1,7 @@
 using System.Collections;
 using HollowHours.Core;
 using HollowHours.Game;
+using HollowHours.Loop;
 using HollowHours.Trials;
 using Unity.Netcode;
 using UnityEngine;
@@ -38,6 +39,8 @@ namespace HollowHours.Net
             Log($"start slot={_me.Slot.Value} scenario={_scn} playerApi={_me.Link.UsesPlayerApi}");
             float wait = 0;
             while ((_trial = TrialController.Active as LastTrainTrial) == null && wait < 6f) { wait += Time.deltaTime; yield return null; }
+            var loop = Campaign.Instance;
+            if (_trial == null && loop != null && (loop.InHubLoop || NetLaunchArgs.Loop) && SceneFlow.IsHub(gameObject.scene.name)) { yield return HubRun(loop); yield break; }
             if (_trial == null) { yield return FreeRoam(); yield break; }
             StartCoroutine(WatchResult());
             int players = PlayerNetSync.All.Count;
@@ -45,6 +48,71 @@ namespace HollowHours.Net
             else if (_me.Slot.Value == 0) yield return LeadRun();
             else if (_me.Slot.Value == 1) yield return HelperRun();
             else yield return Idle();
+        }
+
+        // ================================================================== loop (hub)
+        static int s_dawnsSeen;
+        static int s_lastDawnDay = -1;
+
+        /// <summary>The hub during the campaign: host ends the day, everyone votes (-hh-vote first|dawn|&lt;trialId&gt;),
+        /// the host begins again when everyone is lost. Quits after -hh-nights nights (= that many more dawns).</summary>
+        IEnumerator HubRun(Campaign c)
+        {
+            Log($"hub: loop running (phase {c.P}, day {c.Day.Value}, grace {Grace.Days})");
+            bool voted = false, skipped = false, begun = false;
+            var nm = NetworkManager.Singleton;
+            float t = 0;
+            while (t < 600f)
+            {
+                t += Time.deltaTime;
+                if (c == null || !c.IsSpawned) yield break;
+                var p = c.P;
+                // count each new day once, even if this bot only woke up after the Dawn card (slow client scene load)
+                if (p != LoopPhase.Idle && c.Day.Value > 0 && c.Day.Value != s_lastDawnDay)
+                {
+                    s_lastDawnDay = c.Day.Value; s_dawnsSeen++;
+                    yield return new WaitForSeconds(0.5f);
+                    Log($"dawn #{s_dawnsSeen} day={c.Day.Value} grace={Grace.Days} awaitingNewSurvivor={SaveSystem.Data.awaitingNewSurvivor} state={_vit.State}");
+                    if (s_dawnsSeen >= NetLaunchArgs.Nights + 1)
+                    {
+                        Log($"LOOP RESULT nights={NetLaunchArgs.Nights} day={c.Day.Value} grace={Grace.Days} seals={Seals.Count} lost={SaveSystem.Data.survivorsLost}");
+                        yield return new WaitForSeconds(nm != null && nm.IsHost ? 6f : 2f);
+                        Quit(0);
+                        yield break;
+                    }
+                }
+                if (p == LoopPhase.Day && !skipped && c.LocalIsHost)
+                {
+                    skipped = true;
+                    yield return new WaitForSeconds(1.5f);
+                    if (c.P == LoopPhase.Day) { Log("host: ending the day"); c.SkipDay(); }
+                }
+                if (p == LoopPhase.Night && !voted && c.Lanterns.Count > 0 && _vit.IsAlive && !_vit.IsDoomed)
+                {
+                    voted = true;
+                    yield return new WaitForSeconds(1f + 0.6f * _me.Slot.Value);
+                    sbyte choice = 0;
+                    var v = (NetLaunchArgs.Vote ?? "first").ToLowerInvariant();
+                    if (v == "dawn") choice = Campaign.WaitForDawn;
+                    else if (v != "first")
+                        for (int i = 0; i < c.Lanterns.Count; i++) if (c.Lanterns[i].TrialId.ToString() == NetLaunchArgs.Vote) choice = (sbyte)i;
+                    var lan = new System.Text.StringBuilder();
+                    for (int i = 0; i < c.Lanterns.Count; i++) lan.Append(i).Append('=').Append(c.Lanterns[i].TrialId.ToString()).Append(' ');
+                    Log($"night: lanterns [{lan}] -> voting {(choice >= 0 ? c.Lanterns[choice].TrialId.ToString() : "wait for dawn")}");
+                    c.Vote(choice);
+                }
+                if (p == LoopPhase.Lost && !begun && c.LocalIsHost)
+                {
+                    begun = true;
+                    yield return new WaitForSeconds(2f);
+                    Log("host: everyone lost -> begin again");
+                    c.BeginAgain();
+                }
+                if (p != LoopPhase.Night) voted = false;
+                if (p != LoopPhase.Day) skipped = false;
+                yield return null;
+            }
+            Log("hub: timed out");
         }
 
         void Log(string m) => NetLog.Event("bot", $"client{(_me != null ? _me.OwnerClientId : 0)} {m}");
@@ -234,7 +302,7 @@ namespace HollowHours.Net
         /// <summary>Tap a release handle and confirm the server accepted it (reach is checked server-side); re-approach and retry.</summary>
         IEnumerator Pull(TrainControlKind k, System.Func<bool> accepted)
         {
-            for (int attempt = 1; attempt <= 3 && !accepted(); attempt++)
+            for (int attempt = 1; attempt <= 6 && !accepted(); attempt++) // jammed_release: a solo player pulls again after 3 s
             {
                 yield return GoToControl(k);
                 var ctl = Find(k);
@@ -252,11 +320,12 @@ namespace HollowHours.Net
         {
             float t = 0, stuckT = 0;
             Vector3 lastCheck = transform.position;
+            if (_trial == null) yield break; // the trial scene is unloading
             float targetZ = _trial.TrainZ(target);
             int leg = Mathf.Abs(_trial.TrainZ(transform.position) - targetZ) > 1.5f ? 0 : 2;
             while (t < timeout)
             {
-                if (!_vit.IsAlive) break;
+                if (_trial == null || _vit == null || !_vit.IsAlive) break; // died, or the trial scene unloaded mid-walk
                 var p = transform.position;
                 stuckT += Time.deltaTime;
                 if (stuckT >= 1f)
@@ -351,7 +420,18 @@ namespace HollowHours.Net
             while (_trial != null && !_trial.Finished) yield return null;
             if (_trial == null) yield break;
             _done = true;
-            Log($"RESULT {_trial.State} elapsed={TrialController.Clock(_trial.Elapsed)} myState={_vit.State} reviveUsed={_vit.ReviveUsed} grace={Grace.Days}");
+            Log($"RESULT {_trial.State} elapsed={TrialController.Clock(_trial.Elapsed)} myState={_vit.State} reviveUsed={_vit.ReviveUsed} grace={Grace.Days} campaign={_trial.CountsForProgress} seals={Seals.Count}");
+            if (_trial.CountsForProgress)
+            {
+                // campaign: the night goes on — the host moves everyone to dawn (the hub bot quits later)
+                if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsHost)
+                {
+                    yield return new WaitForSeconds(4f);
+                    Log("host: on to dawn");
+                    _trial.RequestContinue();
+                }
+                yield break;
+            }
             yield return new WaitForSeconds(NetworkManager.Singleton != null && NetworkManager.Singleton.IsHost ? 8f : 5f);
             Quit(_trial.State == TrialController.TrialState.Cleared ? 0 : 2);
         }

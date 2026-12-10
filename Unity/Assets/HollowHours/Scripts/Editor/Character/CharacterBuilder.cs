@@ -10,7 +10,9 @@
 //   3. survivor FBX -> Humanoid avatars with explicit bone maps and an enforced T-pose; material remaps
 //   4. animation FBX (mocap: 100STYLE + CMU, Quaternius UAL) -> Humanoid clips, in place, loops, cycle phases
 //   5. Animation/HH_Survivor.controller (contract parameters, blend trees, layers) + HH_UpperBody.mask
-//   6. Prefabs/Characters/Survivor_NN.prefab (CharacterVisuals, EyeAnchor) + portraits + Data/SurvivorCatalog.asset
+//   6. Prefabs/Characters/Survivor_NN.prefab (CharacterVisuals, EyeAnchor, LODGroup) + portraits + Data/SurvivorCatalog.asset
+//   7. the Car Park hunter: Prefabs/Characters/Hunter.prefab + Animation/HH_Hunter.controller (CharacterBuilder.Hunter.cs)
+//   Hands: finger poses solved per avatar (Animation/Hands/*.anim) on a fingers-only layer (CharacterBuilder.Hands.cs)
 // Screenshots(): poses every survivor in CityTest_Alley01 at PlayerSpawns through the real controller, renders to
 //   art/renders/character/ with a temporary camera, never saves the scene.
 using System;
@@ -32,7 +34,7 @@ using Object = UnityEngine.Object;
 
 namespace HollowHours.EditorTools
 {
-    public static class CharacterBuilder
+    public static partial class CharacterBuilder
     {
         const string HH = "Assets/HollowHours";
         const string CharArt = HH + "/Art/Characters";
@@ -47,7 +49,7 @@ namespace HollowHours.EditorTools
         const string ScenePath = HH + "/Scenes/CityTest_Alley01.unity";
         const string ShaderName = "HollowHours/Character";
         const string PoreTexPath = SharedArt + "/HH_SkinPores_N.png";
-        const string ImportSig = "hh-character-v7";   // bump to force re-applying import settings
+        const string ImportSig = "hh-character-v8";   // bump to force re-applying import settings
 
         // ------------------------------------------------------------------------------------------ data
         [Serializable]
@@ -56,7 +58,8 @@ namespace HollowHours.EditorTools
             public string id = "", name_en = "", name_jp = "", blurb = "";
             public int index;
             public float height = 1.7f, top_with_hair, head_bone_z;
-            public int total_tris;
+            public int total_tris, lod1_tris;
+            public bool hair_cards;
             public string[] materials = new string[0];
             public float[] eye_center = new float[0];
         }
@@ -81,7 +84,10 @@ namespace HollowHours.EditorTools
             "Idle", "IdleTense", "IdleLook", "Walk_F", "Walk_B", "Strafe_L", "Strafe_R", "Run_F", "Run_B", "Sprint_F",
             "Crouch_Idle", "Crouch_F", "Crouch_B", "Crouch_L", "Crouch_R", "GoDown", "DownedIdle", "Crawl", "GetUp",
             "LieProne", "WakeUp", "PullLever",
+            "H_Idle", "H_Walk", "H_Search", "H_Turn",   // the hunter (CharacterBuilder.Hunter.cs)
         };
+        // clips whose turn stays root motion (not baked into the pose): played in place while the AI turns the transform
+        static readonly HashSet<string> RootTurnClips = new HashSet<string> { "H_Turn" };
         static readonly (string file, string take, string name, bool loop)[] UalClips =
         {
             ("UAL1_Standard", "Jump_Start", "Jump_Start", false),
@@ -93,12 +99,19 @@ namespace HollowHours.EditorTools
             ("UAL1_Standard", "Fixing_Kneeling", "Fixing_Kneeling", true),
             ("UAL1_Standard", "Push_Loop", "Push_Loop", true),
             ("UAL2_Standard", "LayToIdle", "LayToIdle", false),
+            // the hunter: strikes with the pry-bar in the right hand, alert stance, hit reaction
+            ("UAL1_Standard", "Sword_Attack", "H_StrikeOverhead", false),
+            ("UAL2_Standard", "Sword_Regular_B", "H_StrikeSide", false),
+            ("UAL1_Standard", "Sword_Idle", "H_AlertIdle", true),
+            ("UAL1_Standard", "Hit_Chest", "H_Hit", false),
         };
+        // normalized time of the blow in each strike clip (AnimationEvent "OnStrikeImpact" -> HunterVisuals.StrikeImpact)
+        static readonly Dictionary<string, float> StrikeImpact = new Dictionary<string, float> { { "H_StrikeOverhead", 0.40f }, { "H_StrikeSide", 0.55f } };
 
         static readonly Dictionary<string, AnimationClip> Clips = new Dictionary<string, AnimationClip>();
         // mocap clip -> (measured source speed m/s from manifest.json, source avatar humanScale)
         static readonly Dictionary<string, (float speed, float scale)> SourceSpeed = new Dictionary<string, (float, float)>();
-        static float _humanScale = 1f, _survivorLeg = 0.85f;
+        static float _humanScale = 1f, _survivorLeg = 0.85f, _legOverride;
 
         /// <summary>Thigh + shin length in the rest pose (scales mocap speeds from the source body to the survivors).</summary>
         static float LegLength(GameObject model, Dictionary<string, string> map)
@@ -134,12 +147,14 @@ namespace HollowHours.EditorTools
             ImportAnimations();
             MeasureHumanScale(survivors);
             var mask = MakeUpperBodyMask();
+            BuildHandPoses(survivors[0].fbx, "Survivor");
             var ctrl = BuildController(mask);
             foreach (var s in survivors) BuildPrefab(s, ctrl);
             Shader.SetGlobalFloat("_HH_Dryness", 1f);   // menu portraits: dry clothes and hair
             foreach (var s in survivors) RenderPortrait(s);
             Shader.SetGlobalFloat("_HH_Dryness", 0f);
             BuildCatalog(survivors);
+            BuildHunter();   // skipped with a warning when Art/Characters/Hunter is not packed
             AssetDatabase.SaveAssets();
             Debug.Log($"[Character] BuildAll done: {survivors.Count} survivors, {Clips.Count} clips ({(DateTime.Now - t0).TotalSeconds:F0} s)");
         }
@@ -257,6 +272,13 @@ namespace HollowHours.EditorTools
             ti.textureCompression = TextureImporterCompression.Compressed;
             ti.isReadable = false;
             ti.streamingMipmaps = false;
+            // Android: 1024 body maps (review PERF #6: 4 survivors x 2048 maps were ~67 MB resident on phones)
+            var android = ti.GetPlatformTextureSettings("Android");
+            android.overridden = kind != TexKind.Portrait;
+            android.maxTextureSize = 1024;
+            android.format = TextureImporterFormat.Automatic;
+            android.textureCompression = TextureImporterCompression.Compressed;
+            ti.SetPlatformTextureSettings(android);
             ti.userData = sig;
             ti.SaveAndReimport();
         }
@@ -398,14 +420,17 @@ namespace HollowHours.EditorTools
             SetToggle(hair, "_UseNormalMap", "_NORMALMAP", hn != null);
             SetToggle(hair, "_UseDetail", "_DETAIL", false);
             hair.SetFloat("_Smoothness", 1f);
-            hair.SetFloat("_HairStrandAxis", 2f);   // highlight band round the head (MakeHuman hair UVs are not strand-aligned)
+            // strand cards (Kaito, Ren): V runs root -> tip; MakeHuman hair: highlight band round the head (UVs not strand-aligned)
+            hair.SetFloat("_HairStrandAxis", s.facts.hair_cards ? 0f : 2f);
+            hair.SetFloat("_HairVertexColor", s.facts.lod1_tris > 0 ? 1f : 0f);   // wave-2 exports carry root occlusion + hairline fade
+            hair.SetFloat("_OcclusionStrength", 0.85f);
             hair.SetColor("_HairSpecColor", new Color(0.78f, 0.74f, 0.70f, 1f));
             hair.SetFloat("_HairSpecStrength", 0.22f);
             hair.SetFloat("_HairExpPrimary", 90f);
             hair.SetFloat("_HairExpSecondary", 18f);
             hair.SetFloat("_WetResponse", 0.6f);
             hair.SetFloat("_WetDarken", 0.25f);
-            SetCutout(hair, 0.3f, true, true);   // low clip + alpha-to-coverage: soft strand edges instead of cut-out shells
+            SetCutout(hair, s.facts.hair_cards ? 0.35f : 0.3f, true, true);   // low clip + alpha-to-coverage: soft strand edges
 
             foreach (var m in new[] { skin, cloth, face, hair }) EditorUtility.SetDirty(m);
         }
@@ -624,7 +649,7 @@ namespace HollowHours.EditorTools
             c.cycleOffset = loop ? phase : 0f;
             // in place: rotation and height baked into the pose (as authored: the prep step turned every clip to face +Z
             // and put the floor at y = 0); planar motion goes to root motion, which the game ignores (applyRootMotion off)
-            c.lockRootRotation = true; c.keepOriginalOrientation = true; c.rotationOffset = 0f;
+            c.lockRootRotation = !RootTurnClips.Contains(name); c.keepOriginalOrientation = true; c.rotationOffset = 0f;
             // height as authored ("Original": prep_mocap put the lowest toe 3 cm above the floor); feet = per-frame feet basis
             c.lockRootHeightY = true; c.keepOriginalPositionY = !feet; c.heightFromFeet = feet; c.heightOffset = 0f;
             c.lockRootPositionXZ = false; c.keepOriginalPositionXZ = false;
@@ -676,7 +701,8 @@ namespace HollowHours.EditorTools
                 var mi = AssetImporter.GetAtPath(path) as ModelImporter;
                 if (mi == null) { Debug.LogWarning("[Character] missing " + path); continue; }
                 var want = UalClips.Where(c => c.file == file).ToArray();
-                string sig = FileSig(path) + ":as-authored";   // UAL rest pose is a clean T-pose: no upright pass (it turned the reference 180°)
+                // UAL rest pose is a clean T-pose: no upright pass (it turned the reference 180°); the take list is part of the signature
+                string sig = FileSig(path) + ":as-authored:" + string.Join(",", want.Select(w => w.name));
                 if (mi.userData != sig)
                 {
                     var hd = MakeHumanDescription(AssetDatabase.LoadAssetAtPath<GameObject>(path), UnrealMap("Head", true), out _, upright: false);
@@ -688,7 +714,10 @@ namespace HollowHours.EditorTools
                     {
                         var take = takes.FirstOrDefault(t => t.takeName == w.take || t.takeName.EndsWith("|" + w.take));
                         if (take == null) { Debug.LogError($"[Character] take {w.take} not in {file}"); continue; }
-                        list.Add(ClipSettings(take, w.name, w.loop, 0f, false));
+                        var cs = ClipSettings(take, w.name, w.loop, 0f, false);
+                        if (StrikeImpact.TryGetValue(w.name, out var hitT))
+                            cs.events = new[] { new AnimationEvent { functionName = "OnStrikeImpact", time = hitT, intParameter = w.name == "H_StrikeSide" ? 1 : 0 } };
+                        list.Add(cs);
                     }
                     mi.clipAnimations = list.ToArray();
                     mi.userData = sig;
@@ -768,7 +797,7 @@ namespace HollowHours.EditorTools
             // scales translation by humanScale). AnimationClip.averageSpeed is not used: with rotation baked as
             // "Original" it reports root-motion artefacts.
             if (SourceSpeed.TryGetValue(name, out var ss) && ss.scale > 0.01f)
-                return Mathf.Max(0.05f, ss.speed * _survivorLeg / ss.scale);
+                return Mathf.Max(0.05f, ss.speed * (_legOverride > 0f ? _legOverride : _survivorLeg) / ss.scale);
             return 1f;
         }
 
@@ -844,6 +873,7 @@ namespace HollowHours.EditorTools
             ctrl.AddParameter("Tension", AnimatorControllerParameterType.Float);
             ctrl.AddParameter("Fidget", AnimatorControllerParameterType.Trigger);
             ctrl.AddParameter("WakeUp", AnimatorControllerParameterType.Trigger);
+            ctrl.AddParameter("HandGrip", AnimatorControllerParameterType.Float);   // driven by CharacterVisuals (0 relaxed, 1 grip)
             var ps = ctrl.parameters;
             foreach (var p in ps) if (p.name == "Grounded") p.defaultBool = true;
             ctrl.parameters = ps;
@@ -851,16 +881,19 @@ namespace HollowHours.EditorTools
             ctrl.AddLayer("Base");
             ctrl.AddLayer("UpperBody");
             ctrl.AddLayer("Action");
+            ctrl.AddLayer("Hands");
             var layers = ctrl.layers;
             layers[0].defaultWeight = 1f;
             layers[1].defaultWeight = 1f; layers[1].avatarMask = upperMask; layers[1].blendingMode = AnimatorLayerBlendingMode.Override;
             layers[2].defaultWeight = 1f; layers[2].blendingMode = AnimatorLayerBlendingMode.Override;
+            layers[3].defaultWeight = 1f; layers[3].avatarMask = MakeFingersMask(); layers[3].blendingMode = AnimatorLayerBlendingMode.Override;
             ctrl.layers = layers;
 
             var log = new StringBuilder("[Character] blend tree speeds (m/s, time scale):");
             BuildBaseLayer(ctrl, log);
             BuildUpperLayer(ctrl);
             BuildActionLayer(ctrl);
+            BuildSurvivorHandsLayer(ctrl, 3);
             EditorUtility.SetDirty(ctrl);
             AssetDatabase.SaveAssets();
             Debug.Log(log.ToString());
@@ -962,7 +995,7 @@ namespace HollowHours.EditorTools
                 td.AddCondition(AnimatorConditionMode.If, 0, "Downed"); td.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead");
                 T(from, death, 0.2f).AddCondition(AnimatorConditionMode.If, 0, "Dead");
             }
-            T(goDown, downed, 0.35f, 0.92f);
+            T(goDown, downed, 0.4f, 0.86f);   // the 113_08 collapse ends low on the knees: the blend puts the hands down
             T(goDown, deadDowned, 0.5f).AddCondition(AnimatorConditionMode.If, 0, "Dead");
             T(downed, deadDowned, 0.6f).AddCondition(AnimatorConditionMode.If, 0, "Dead");
             var tup = T(downed, getUp, 0.3f);
@@ -986,6 +1019,7 @@ namespace HollowHours.EditorTools
             var empty = sm.AddState("Empty", new Vector3(300, 100)); empty.writeDefaultValues = true;
             sm.defaultState = empty;
             var press = State(sm, "PressButton", C("Interact"), new Vector3(600, 100), false, 1.1f);
+            press.tag = "Fingers";   // UAL clip with authored fingers: CharacterVisuals fades the Hands layer out
             var t = T(empty, press, 0.15f);
             t.AddCondition(AnimatorConditionMode.If, 0, "Interact"); t.AddCondition(AnimatorConditionMode.Equals, 1, "InteractType");
             t.AddCondition(AnimatorConditionMode.IfNot, 0, "Downed"); t.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead");
@@ -1003,6 +1037,7 @@ namespace HollowHours.EditorTools
             var pick = State(sm, "PickUp", C("PickUp_Table"), new Vector3(650, 140), true);
             var push = State(sm, "PushHeavy", C("Push_Loop"), new Vector3(650, 240), true);
             var revive = State(sm, "Revive", C("Fixing_Kneeling"), new Vector3(650, 360), true);
+            lever.tag = "Grip"; push.tag = "Grip"; revive.tag = "Grip"; pick.tag = "Fingers";
             foreach (var (st, type) in new[] { (lever, 2), (pick, 3), (push, 5) })
             {
                 var t = T(empty, st, 0.2f);
@@ -1042,7 +1077,9 @@ namespace HollowHours.EditorTools
 
             var body = inst.transform.Find("Body")?.GetComponent<SkinnedMeshRenderer>();
             var head = inst.transform.Find("Head")?.GetComponent<SkinnedMeshRenderer>();
-            foreach (var smr in new[] { body, head })
+            var body1 = inst.transform.Find("Body_LOD1")?.GetComponent<SkinnedMeshRenderer>();
+            var head1 = inst.transform.Find("Head_LOD1")?.GetComponent<SkinnedMeshRenderer>();
+            foreach (var smr in new[] { body, head, body1, head1 })
             {
                 if (smr == null) continue;
                 smr.shadowCastingMode = ShadowCastingMode.On;
@@ -1057,6 +1094,7 @@ namespace HollowHours.EditorTools
                 smr.localBounds = new Bounds(Vector3.zero, Vector3.one * 2.4f);
             }
             if (body == null || head == null) Debug.LogError($"[Character] {s.tag}: Body/Head renderers not found");
+            SetupLods(inst, new Renderer[] { body, head }, new Renderer[] { body1, head1 });
 
             var headBone = anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
             if (headBone == null) headBone = FindDeep(inst.transform, "head");
@@ -1072,14 +1110,14 @@ namespace HollowHours.EditorTools
             }
             var vis = inst.AddComponent<CharacterVisuals>();
             vis.EditorSetup(s.facts.id, anim, headBone, eye,
-                head != null ? new Renderer[] { head } : new Renderer[0],
-                body != null ? new Renderer[] { body } : new Renderer[0], s.facts.height);
+                new Renderer[] { head, head1 }.Where(r => r != null).ToArray(),
+                new Renderer[] { body, body1 }.Where(r => r != null).ToArray(), s.facts.height);
 
             string path = $"{PrefabDir}/Survivor_{s.facts.index:00}.prefab";
             float hs = anim.isHuman ? anim.humanScale : 0f;
             s.prefab = PrefabUtility.SaveAsPrefabAsset(inst, path);
             Object.DestroyImmediate(inst);
-            Debug.Log($"[Character] prefab {path}: {s.facts.name_en}, {s.facts.height:F2} m, {s.facts.total_tris} tris, humanScale {hs:F3}");
+            Debug.Log($"[Character] prefab {path}: {s.facts.name_en}, {s.facts.height:F2} m, {s.facts.total_tris} tris (LOD1 {s.facts.lod1_tris}), humanScale {hs:F3}");
         }
 
         // ------------------------------------------------------------------------------------------ portraits + catalog
@@ -1179,6 +1217,10 @@ namespace HollowHours.EditorTools
             public float thenSeconds;
         }
 
+        static GameObject _shotGo;   // the object posed last by Shot / Tiles (camera closures can follow its bones)
+        delegate void ShotFn(string name, Pose[] poses, Func<Vector3> camPos, Func<Vector3> camTarget, float fov, int w = 1600, int h = 900, float spacing = 1.0f, int only = -1, bool spreadForward = false, List<GameObject> set = null);
+        delegate void TilesFn(string name, Pose[] poses, Func<Vector3> camPos, Func<Vector3> camTarget, float fov, int cols, int rows, int tw, int th, List<GameObject> set = null);
+
         static Pose P(string label, float seconds, Action<Animator> setup, Action<Animator> then = null, float thenSeconds = 0f) =>
             new Pose { label = label, seconds = seconds, setup = setup, then = then, thenSeconds = thenSeconds };
 
@@ -1193,14 +1235,17 @@ namespace HollowHours.EditorTools
             var p = go.GetComponent<Animator>();
             p.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             p.Rebind();
-            p.SetBool("Grounded", true);
+            p.logWarnings = false;
+            if (p.parameters.Any(q => q.name == "Grounded")) p.SetBool("Grounded", true);
             p.Update(0f);
             pose.setup?.Invoke(p);
-            for (float t = 0; t < pose.seconds; t += 1f / 30f) p.Update(1f / 30f);
+            var vis = go.GetComponent<CharacterVisuals>();
+            void Tick() { p.Update(1f / 30f); if (vis != null) vis.UpdateHands(1f / 30f); }
+            for (float t = 0; t < pose.seconds; t += 1f / 30f) Tick();
             if (pose.then != null)
             {
                 pose.then(p);
-                for (float t = 0; t < pose.thenSeconds; t += 1f / 30f) p.Update(1f / 30f);
+                for (float t = 0; t < pose.thenSeconds; t += 1f / 30f) Tick();
             }
         }
 
@@ -1257,14 +1302,16 @@ namespace HollowHours.EditorTools
             cam.enabled = false;
 
             var report = new StringBuilder("[Character] pose check (heights above ground, m):");
-            void Shot(string name, Pose[] poses, Func<Vector3> camPos, Func<Vector3> camTarget, float fov, int w = 1600, int h = 900, float spacing = 1.0f, int only = -1, bool spreadForward = false)
+            void Shot(string name, Pose[] poses, Func<Vector3> camPos, Func<Vector3> camTarget, float fov, int w = 1600, int h = 900, float spacing = 1.0f, int only = -1, bool spreadForward = false, List<GameObject> set = null)
             {
                 var spawned = new List<GameObject>();
-                int count = only >= 0 ? 1 : Math.Min(prefabs.Count, poses.Length);
+                var src = set ?? prefabs;
+                int count = only >= 0 ? 1 : Math.Min(src.Count, poses.Length);
                 for (int i = 0; i < count; i++)
                 {
                     int pi = only >= 0 ? only : i;
-                    var go = (GameObject)PrefabUtility.InstantiatePrefab(prefabs[pi % prefabs.Count]);
+                    var go = (GameObject)PrefabUtility.InstantiatePrefab(src[pi % src.Count]);
+                    _shotGo = go;
                     go.hideFlags = HideFlags.DontSave;
                     float off = only >= 0 ? 0f : (i - (count - 1) * 0.5f) * spacing;
                     go.transform.SetPositionAndRotation(origin + (spreadForward ? fwd : right) * off, facing);
@@ -1294,14 +1341,16 @@ namespace HollowHours.EditorTools
 
             // One character per tile at the shot origin, tiles composed into one sheet: the alley is ~4.4 m wide, so
             // spreading four posed bodies across it puts the outer ones into walls and parked bikes.
-            void Tiles(string name, Pose[] poses, Func<Vector3> camPos, Func<Vector3> camTarget, float fov, int cols, int rows, int tw, int th)
+            void Tiles(string name, Pose[] poses, Func<Vector3> camPos, Func<Vector3> camTarget, float fov, int cols, int rows, int tw, int th, List<GameObject> set = null)
             {
-                int count = Math.Min(prefabs.Count, poses.Length);
+                // set: one prefab posed per tile (cycled); default = survivor i in tile i
+                int count = set != null ? Math.Min(poses.Length, cols * rows) : Math.Min(prefabs.Count, poses.Length);
                 var sheet = new Texture2D(tw * cols, th * rows, TextureFormat.RGB24, false);
                 var rt = new RenderTexture(tw, th, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
                 for (int i = 0; i < count; i++)
                 {
-                    var go = (GameObject)PrefabUtility.InstantiatePrefab(prefabs[i]);
+                    var go = (GameObject)PrefabUtility.InstantiatePrefab(set != null ? set[i % set.Count] : prefabs[i]);
+                    _shotGo = go;
                     go.hideFlags = HideFlags.DontSave;
                     go.transform.SetPositionAndRotation(origin, facing);
                     PoseWithController(go, poses[i]);
@@ -1435,6 +1484,16 @@ namespace HollowHours.EditorTools
                 }
                 if (File.Exists(tmp)) File.Delete(tmp);
             }
+
+            // hands (finger poses on the Hands layer): right hand close-ups
+            Vector3 RHand() => _shotGo.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.RightHand).position;
+            Tiles("hands", new[]
+            {
+                P("idle", 1.2f, null), P("run", 1.0f, Move(0, RunSpeed)),
+                P("lever", 1.4f, p => { p.SetInteger("InteractType", 2); p.SetTrigger("Interact"); }),
+                P("downed", 3.0f, p => p.SetBool("Downed", true)),
+            }, () => RHand() + fwd * 0.55f + right * 0.35f + Vector3.up * 0.12f, RHand, 30f, 4, 1, 450, 450);
+            ShootHunter(Shot, Tiles, origin, fwd, right);
 
             Object.DestroyImmediate(camGo);
             Debug.Log(report.ToString());
