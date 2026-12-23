@@ -1,15 +1,23 @@
 # Hollow Hours
 
 Mobile (Android) 2–6 player co-op survival game set in an emptied, rain-soaked Tokyo.
-Current milestone: **M1+M2 — first playable**: title/lobby, Solo / LAN / room-code sessions, four survivors,
-third-person and first-person play with phone controls, the Shibuya back alley (free roam) and the first trial, **Last Train**.
+Current version: **v0.3.0 — quality overhaul**: a playable opening that teaches the controls in-world, the night loop
+(Lanterns, Grace, the red light), two trials (**Last Train**, **Car Park**), four survivors in third and first person,
+rebuilt movement and jump, Japanese voice with English subtitles, a full soundscape and a redesigned HUD for phones.
 
 ## Docs
 | File | What |
 |---|---|
 | [`docs/GAME_DESIGN.md`](docs/GAME_DESIGN.md) | The game: story, ~34 trials, the Census finale, roadmap |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Code structure, ownership, APIs, animator/scene contracts, machine rules |
-| [`docs/trials/LAST_TRAIN.md`](docs/trials/LAST_TRAIN.md) | Last Train trial spec (markers, flow, numbers) |
+| [`docs/STORY.md`](docs/STORY.md) | Opening, tutorial and story beats as built |
+| [`docs/LOOP.md`](docs/LOOP.md) | Night loop: phases, Lanterns, Grace, red light, numbers |
+| [`docs/FEEL.md`](docs/FEEL.md) | Movement, jump/landing, camera, input, haptics: tuning and the motion lab |
+| [`docs/CHARACTERS.md`](docs/CHARACTERS.md) | Survivor/Hunter pipeline, faces, hair, budgets |
+| [`docs/UX.md`](docs/UX.md) | HUD, menus, touch layout, settings, capture harness |
+| [`docs/AUDIO.md`](docs/AUDIO.md) | Mixer, banks, score, voice (TTS), checks |
+| [`docs/PLAYTEST.md`](docs/PLAYTEST.md) | Playtest audit and fixes |
+| [`docs/trials/`](docs/trials) | Trial specs (Last Train, Car Park, …) |
 | [`docs/NET.md`](docs/NET.md) | Sessions, lobby, vitals/revive/Shade, smoke tests, enabling online room codes |
 | [`docs/SHADERS.md`](docs/SHADERS.md) | WetLit / WetReflection / decal / light-cone shaders |
 | [`docs/CREDITS.md`](docs/CREDITS.md) | Every third-party asset and its licence |
@@ -57,8 +65,12 @@ In the editor the same steps are under the **Hollow Hours** menu.
 
 ## Tests
 - `python -I tools/cs_check.py` — compiles all C# (editor, and Android player without UnityEditor) in ~10 s.
-- Player PlayMode suite: `Unity.exe -batchmode -projectPath Unity -runTests -testPlatform EditMode -testFilter HollowHours.EditorTools.PlayerPlayModeTests -testResults results.xml`
-- Multiplayer smoke: `NetBuilder.BuildWindowsSmoke`, then `python -I tools/net_smoke.py full|death|solo`.
+- EditMode/PlayMode suites (`Unity.exe -batchmode -projectPath Unity -runTests -testPlatform EditMode -testFilter <suite> -testResults results.xml`):
+  `HollowHours.EditorTools.PlayerPlayModeTests` (movement, jump/landing, camera, touch), `AudioPlayModeTests` (sound in every scene),
+  `UXCaptureTests` (HUD/menu screenshots, `HH_UX_CAPTURE=1`), `MotionLabTests` (movement strips → `tools/motionlab/labsheets.py`).
+- Multiplayer smoke: `NetBuilder.BuildWindowsSmoke` (env `HH_SMOKE_DIR`), then
+  `python -I tools/net_smoke.py opening opening2 skip loop redlight full death solo`.
+- Car Park bots: `python -I tools/carpark_smoke.py run`.
 
 ## Licences of third-party content
 See [`docs/CREDITS.md`](docs/CREDITS.md). All brands, shops, signs and the train line are fictional.

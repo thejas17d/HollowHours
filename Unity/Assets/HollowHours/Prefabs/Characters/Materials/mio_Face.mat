@@ -52,15 +52,16 @@ Material:
     - _Cutoff: 0.4
     - _DetailNormalScale: 0.35
     - _DetailTiling: 24
-    - _EyeGlint: 1.8
+    - _EyeGlint: 1.1
     - _FlushStrength: 0.6
+    - _HairEdgeFade: 0
     - _HairExpPrimary: 160
     - _HairExpSecondary: 28
     - _HairShiftPrimary: 0.08
     - _HairShiftSecondary: -0.12
     - _HairSpecStrength: 0.45
     - _HairStrandAxis: 0
-    - _HairVertexColor: 0
+    - _HairVertexColor: 1
     - _Metallic: 0
     - _Model: 0
     - _OcclusionStrength: 1

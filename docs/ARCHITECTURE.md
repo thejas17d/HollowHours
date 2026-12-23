@@ -202,3 +202,24 @@ Wave-1 owners are finished; their areas pass to these owners. Same machine rules
 | **visuals, train, player** | (wave-1 owners, idle) — their files are frozen unless the lead reassigns; send requests to the lead via INBOX |
 
 Shared APIs added by the lead: `HollowHours.Core.TrialDefinition` (+ `House` enum).
+
+---
+## Wave 3 (M4 "Quality overhaul") — ownership (supersedes earlier tables where they overlap)
+The user played v0.2.0 and found it not good: the jump is wrong, the characters look way off, and controls/movement/everything must be best-in-class. Story design is liked but is not presented in-game. Goal: a genuinely great-feeling, great-looking mobile game. Every owner must prove quality with captured evidence (frame strips / screenshots / logs), review it critically, and iterate.
+
+| Owner | Owns |
+|---|---|
+| **feel** | `Scripts/Runtime/Player/` (motor, CameraRig, InputHub, Interactor, PlayerAnimatorDriver, PlayerAvatar), `Scripts/Editor/Player/` except `PlayerUIBuilder.cs`, `Prefabs/Player/` (PlayerRoot, CameraRig), the **survivor Animator state machine** (new `Scripts/Editor/Player/SurvivorControllerBuilder.cs`; CharacterBuilder must call it instead of building states itself), new `tools/motionlab/` (motion capture strips), `Scenes/Dev_PlayerTest.unity` |
+| **character** | `tools/character/`, `tools/blender/character/`, `Scripts/Editor/Character/` (models, materials, clip import/retarget — not the state machine), `Scripts/Runtime/Character/`, `Shaders/Character/`, `Prefabs/Characters/`, `Animation/` clips + masks + Hunter controller, `Data/SurvivorCatalog.asset` |
+| **ux** | `Scripts/Runtime/UI/`, `Game/GameHUD.cs`, `Game/HudKit.cs`, `Loop/LoopHUD.cs`, `Loop/SealsCodex.cs`, `Net/TitleScreen.cs`, `Scripts/Editor/Player/PlayerUIBuilder.cs`, `Prefabs/UI/` (TouchHUD etc.), `UI/` fonts + art, `Scenes/Title.unity` layout |
+| **director** | first-time experience + story presentation: new `Scripts/Runtime/Story/`, `Data/Story/`, `Loop/` (except LoopHUD/SealsCodex), `Game/` (except GameHUD/HudKit), `Net/` (except TitleScreen), `Trials/` base + LastTrain, `Editor/Net/NetBuilder.cs`, `docs/STORY.md`, `docs/LOOP.md`, `tools/net_smoke.py`; plus the holistic playtest audit (`docs/PLAYTEST.md`) |
+| **audio** | as wave 2 (`tools/audio/`, `Scripts/Runtime/Audio/`, `Scripts/Editor/Audio/`, `Audio/`, `Data/Audio/`, `docs/AUDIO.md`) |
+| frozen (requests → lead via INBOX) | visuals (alley), train, carpark-art, carpark-logic, vending, ledger |
+
+Cross-owner rule: never edit another owner's file; put a precise request (file, what, why) in `docs/coord/INBOX.md` addressed to the owner, and design your side so it works before they act (feature flags / null checks).
+
+Machine rules (hard, learned the hard way):
+- 16 GB RAM shared by everyone. Start Unity/Blender only through `tools/with_lock.py` and only with **≥ 4 GB free** (check with PowerShell `(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory`). Claude Code kills background jobs under memory pressure: run Unity in the **foreground**, keep each run < 9 min (tool limit 10 min incl. lock wait), poll the lock in the foreground (short loops), never leave background wait jobs.
+- `python -I tools/cs_check.py` must be green before any Unity run; don't leave the project uncompilable for others.
+- In this Bash tool, heredocs can collapse `\\` to `\`: write code containing escapes with the Edit/Write tools.
+- Temp files under `C:/Users/Kanishk/.claude/jobs/4b534e8c/tmp/<owner>/`. No git commits. Free assets only (CC0 / CC-BY / OFL / CMU / permissive, no login-gated, no NC/ND); record each in `docs/CREDITS.md`. Fictional brands only.

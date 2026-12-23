@@ -39,9 +39,13 @@ namespace HollowHours.Audio
         {
             if (string.IsNullOrEmpty(s)) return "";
             var sb = new StringBuilder(s.Length);
+            bool inTag = false;
             foreach (char ch in s)
             {
                 char c = ch;
+                // TMP rich-text tags (<b>, <color=#fff>, <size=80%>…) are not part of the line
+                if (c == '<') { inTag = true; continue; }
+                if (inTag) { if (c == '>') inTag = false; continue; }
                 if (c >= '！' && c <= '～') c = (char)(c - 0xFEE0);
                 if (char.IsWhiteSpace(c) || char.IsPunctuation(c) || char.IsSymbol(c) || c == '…' || c == '‥') continue;
                 sb.Append(char.ToLowerInvariant(c));

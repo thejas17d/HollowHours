@@ -23,6 +23,7 @@ namespace HollowHours.Loop
         Lost = 7,       // hub: every survivor is dead; the host begins again
         FreeRoam = 8,   // practice: hub without the loop
         Practice = 9,   // practice: one trial, no Grace/Seals
+        Prologue = 10,  // hub: the opening of a new campaign (Story.StoryDirector drives it), then straight to Dusk
     }
 
     public struct LanternOffer : INetworkSerializable, IEquatable<LanternOffer>
@@ -95,7 +96,7 @@ namespace HollowHours.Loop
         public double Now => NetworkManager != null ? NetworkManager.ServerTime.Time : 0;
 
         // server
-        bool _pendingDawn, _tickAtDawn = true, _firstDawn = true, _going;
+        bool _pendingDawn, _tickAtDawn = true, _firstDawn = true, _going, _prologue;
         double _firstVoteAt, _majoritySince;
         double _lastDoomEnd;
         int _seed;
@@ -159,7 +160,7 @@ namespace HollowHours.Loop
 
         // ================================================================== queries (all peers)
         public LoopPhase P => Phase.Value;
-        public bool InHubLoop => P == LoopPhase.Dawn || P == LoopPhase.Day || P == LoopPhase.Dusk || P == LoopPhase.Night || P == LoopPhase.Chosen || P == LoopPhase.Lost;
+        public bool InHubLoop => P == LoopPhase.Prologue || P == LoopPhase.Dawn || P == LoopPhase.Day || P == LoopPhase.Dusk || P == LoopPhase.Night || P == LoopPhase.Chosen || P == LoopPhase.Lost;
         /// <summary>A trial result counts for Grace and Seals (campaign), not a practice run.</summary>
         public bool IsCampaignTrial => P == LoopPhase.InTrial;
         public float PhaseRemaining => (float)Math.Max(0, PhaseEnd.Value - Now);
@@ -218,6 +219,8 @@ namespace HollowHours.Loop
             if (!IsServer) return;
             _firstDawn = true; _tickAtDawn = false; _pendingDawn = true;
             Day.Value = Mathf.Max(1, SaveSystem.Data.worldDay);
+            _prologue = HollowHours.Story.StoryDirector.ServerShouldPlay();
+            if (_prologue) HollowHours.Story.StoryDirector.Instance?.ServerPrepare();
             NetSession.Instance?.ServerClearFlagAll(LobbyMember.FlagShade);
             SetPhase(LoopPhase.Idle, 0);
             NetLog.Event("loop", $"campaign start day={Day.Value} members={NetSession.Instance?.Members.Count}");
@@ -244,7 +247,8 @@ namespace HollowHours.Loop
         public void ServerResetToLobby()
         {
             if (!IsServer) return;
-            _pendingDawn = false;
+            _pendingDawn = false; _prologue = false;
+            HollowHours.Story.StoryDirector.Instance?.ServerAbort();
             ClearNight();
             SetPhase(LoopPhase.Idle, 0);
         }
@@ -267,7 +271,11 @@ namespace HollowHours.Loop
         void ServerOnSceneEvent(SceneEvent e)
         {
             if (e.SceneEventType != SceneEventType.LoadEventCompleted) return;
-            if (SceneFlow.IsHub(e.SceneName) && _pendingDawn) { _pendingDawn = false; ServerEnterDawn(); }
+            if (SceneFlow.IsHub(e.SceneName) && _pendingDawn)
+            {
+                _pendingDawn = false;
+                if (_prologue) ServerEnterPrologue(); else ServerEnterDawn();
+            }
         }
 
         /// <summary>Server: a scene was played directly with -hh-loop (no Title): start the loop in place.</summary>
@@ -278,8 +286,38 @@ namespace HollowHours.Loop
             {
                 if (NetSession.Instance != null) NetSession.Instance.Mode.Value = SessionMode.Campaign;
                 _firstDawn = true; _tickAtDawn = false;
-                ServerEnterDawn();
+                _prologue = HollowHours.Story.StoryDirector.ServerShouldPlay();
+                if (_prologue) ServerEnterPrologue(); else ServerEnterDawn();
             }
+        }
+
+        /// <summary>Server: a new campaign's first night opens with the story (docs/STORY.md). Day 1 has no dawn report;
+        /// the opening ends at dusk, when the first Lantern lights.</summary>
+        void ServerEnterPrologue()
+        {
+            _prologue = false;
+            _firstDawn = false; _tickAtDawn = true;
+            ClearNight();
+            NetSession.Instance?.ServerClearFlagAll(LobbyMember.FlagShade);
+            var dir = HollowHours.Story.StoryDirector.Instance;
+            if (dir == null) { NetLog.Warn("no StoryDirector on the NetSession: no opening"); ServerEnterDawnAfterPrologue(); return; }
+            SetPhase(LoopPhase.Prologue, 0);
+            NetLog.Event("loop", $"PROLOGUE day={Day.Value} members={NetSession.Instance?.Members.Count}");
+            DawnRpc(Day.Value, false, true); // settle the saves quietly (a survivor lost in an older session wakes new)
+            dir.ServerBegin();
+        }
+
+        /// <summary>Server (StoryDirector): the opening is over (played or skipped): night falls.</summary>
+        public void ServerEndPrologue()
+        {
+            if (!IsServer || P != LoopPhase.Prologue) return;
+            ServerEnterDusk();
+        }
+
+        void ServerEnterDawnAfterPrologue()
+        {
+            _firstDawn = true; _tickAtDawn = false;
+            ServerEnterDawn();
         }
 
         void ServerEnterDawn()
@@ -292,7 +330,7 @@ namespace HollowHours.Loop
             NetSession.Instance?.ServerClearFlagAll(LobbyMember.FlagShade);
             SetPhase(LoopPhase.Dawn, C.dawnSeconds);
             NetLog.Event("loop", $"DAWN day={Day.Value} tick={tick} members={NetSession.Instance?.Members.Count}");
-            DawnRpc(Day.Value, tick);
+            DawnRpc(Day.Value, tick, false);
         }
 
         /// <summary>REVIEW R6: host backgrounded — the day, the vote clock and the red light wait for it.</summary>
@@ -336,6 +374,9 @@ namespace HollowHours.Loop
             var p = P;
             if (!InHubLoop) return;
             if (!SceneFlow.IsHub(SceneManager.GetActiveScene().name)) return; // loading
+            // PLAYTEST (wave 3): a 27 s hitch after loading the hub ran the whole Dawn out in one frame, before SessionService's
+            // stall shift (LateUpdate) could move the timers. Skip the frame that ends a stall; the next one sees shifted timers.
+            if (Time.unscaledDeltaTime > 4.5f) return;
             double now = Now;
             bool dooming = ServerDoomCheck();
             if (dooming) _lastDoomEnd = now;
@@ -519,12 +560,13 @@ namespace HollowHours.Loop
 
         // ================================================================== RPCs
         [Rpc(SendTo.ClientsAndHost)]
-        void DawnRpc(int day, bool tick)
+        void DawnRpc(int day, bool tick, bool quiet)
         {
             var o = GameProgress.ApplyDawn(day, tick);
-            NetLog.Event("loop", $"dawn day={day}: grace {o.GraceBefore}->{o.GraceAfter} ticked={o.Ticked} cleared={o.Cleared} newSurvivor={o.NewSurvivor}");
+            NetLog.Event("loop", $"dawn day={day}: grace {o.GraceBefore}->{o.GraceAfter} ticked={o.Ticked} cleared={o.Cleared} newSurvivor={o.NewSurvivor}{(quiet ? " (quiet: the opening)" : "")}");
             NetSession.Instance?.ReportLocalProgress();
-            DawnApplied?.Invoke(day, o);
+            if (o.NewSurvivor) NetSession.Instance?.NewSurvivorRpc(); // a different person wakes in the alley (wave 3)
+            if (!quiet) DawnApplied?.Invoke(day, o);
         }
 
         [Rpc(SendTo.ClientsAndHost)]
@@ -591,8 +633,9 @@ namespace HollowHours.Loop
             var me = PlayerVitals.Local;
             switch (P)
             {
+                case LoopPhase.Prologue: return HollowHours.Story.StoryDirector.Instance != null ? HollowHours.Story.StoryDirector.Instance.Objective(jp) : "";
                 case LoopPhase.Dawn: return jp ? "夜が明けた" : "Dawn.";
-                case LoopPhase.Day: return jp ? "日が暮れるまで休め — 夜になればランタンが灯る" : "Rest until dusk. At nightfall the Lanterns will light.";
+                case LoopPhase.Day: return jp ? "日暮れまで休め — 仲間と今夜の灯りを相談しろ" : "Rest until dusk, and talk over tonight's choice. At nightfall the Lanterns light.";
                 case LoopPhase.Dusk: return jp ? "日が暮れる" : "Night is falling.";
                 case LoopPhase.Night:
                     if (LocalIsShadeMember || (me != null && !me.IsAlive)) return jp ? "影は選べない — 仲間を見守れ" : "Shades cannot choose. Watch over the others.";
@@ -612,6 +655,7 @@ namespace HollowHours.Loop
         public void GetReadouts(List<TrialController.Readout> list)
         {
             if (!InHubLoop) return;
+            if (P == LoopPhase.Prologue) { list.Add(new TrialController.Readout("時刻", "Time", ClockText())); return; }
             list.Add(new TrialController.Readout("日", "Day", Day.Value.ToString()));
             list.Add(new TrialController.Readout("時刻", "Time", ClockText()));
             if (P == LoopPhase.Night && VoteDeadline.Value > 0)
@@ -627,6 +671,7 @@ namespace HollowHours.Loop
             float minutes;
             switch (P)
             {
+                case LoopPhase.Prologue: minutes = 17 * 60 + 41 + Mathf.Min(18f, (float)Math.Max(0, Now - PhaseStart.Value) / 6f); break;
                 case LoopPhase.Dawn: minutes = 5 * 60 + 30 + 30 * PhaseProgress; break;
                 case LoopPhase.Day: minutes = 6 * 60 + 12 * 60 * PhaseProgress; break;
                 case LoopPhase.Dusk: minutes = 18 * 60 + 60 * PhaseProgress; break;

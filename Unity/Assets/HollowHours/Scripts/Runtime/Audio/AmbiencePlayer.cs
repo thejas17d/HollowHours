@@ -296,7 +296,8 @@ namespace HollowHours.Audio
                 {
                     if (v.target >= rs.points.Count) { v.target = -1; v.pending = -1; v.vol = 0f; if (v.src != null) v.src.Stop(); }
                     bool moving = v.pending != -1 && v.pending != v.target;
-                    float want = moving || v.target < 0 ? 0f : r.volume;
+                    bool dark = TrialAudioHooks.LightsOut && r.match == EmitterMatch.WhiteLight;
+                    float want = moving || v.target < 0 || dark ? 0f : r.volume;
                     v.vol = Mathf.MoveTowards(v.vol, want, dt * 1.6f);
                     if (moving && v.vol <= 0.001f)
                     {

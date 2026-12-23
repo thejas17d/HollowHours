@@ -24,6 +24,7 @@ from mathutils import Vector, Matrix, Quaternion
 import addon_utils
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hair_cards as HC
+import accessories as ACC
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 EXPORT = os.path.join(ROOT, "art", "character", "export")
@@ -35,57 +36,119 @@ from bl_ext.user_default.mpfb.services.humanservice import HumanService
 from bl_ext.user_default.mpfb.services.locationservice import LocationService
 
 DATA = LocationService.get_user_data()
-TRI_BUDGET = 36000          # LOD0 (close-ups, the local player); LOD1 ~1/3 of it (see make_lod1)
+TRI_BUDGET = 38500          # LOD0 (pass 2: +2.5k for the denser scalp hair; ~39k with accessories, brief: ~40k) (close-ups, the local player); LOD1 ~1/3 of it (see make_lod1)
 LOD1_RATIO = 0.3
 
 # ----------------------------------------------------------------------------------------------------------------
-# Survivor definitions. age: MakeHuman macro (0.5 = 25 y, 1.0 = 90 y; 0.1875 = 11 y). Heights are checked after build.
+# Survivor definitions (wave 3 "quality overhaul", see docs/CHARACTERS.md). age: MakeHuman macro (0.5 = 25 y, 1.0 = 90 y;
+# 0.1875 = 11 y). Heights are checked after build. targets: MakeHuman modifier targets; "both-x" = "l-x" + "r-x".
 # cloth items: (asset folder, atlas rect x, y, w, h in pixels of the 2048 atlas, recolor, smoothness, metal)
-# recolor: None or dict(tint=(r,g,b), amount=0..1, gain=x, gamma=x)
+# recolor: None or dict(tint=(r,g,b), amount=0..1, gain=x, gamma=x, normalize=x, only="grey"|"blue"|"red", blue_dark=x)
+# accessories: procedural props built by accessories.py into the cloth atlas rect "acc" (bag, glasses, tote, badge)
+# hair: MakeHuman hair proxy (+ optional alternative material); hair_cards = (style, seed) replaces it by strand cards
+# hair_color: sRGB albedo the hair texture is re-coloured to (keeps strand contrast)
 # ----------------------------------------------------------------------------------------------------------------
+FACE_TARGETS_COMMON = [("both-eye-height2-decr", 0.10),        # a little less sclera above the iris (pass 2: 0.18 made the eyes small; the lid AO handles the stare)
+                       ("mouth-lowerlip-volume-decr", 0.45),   # MakeHuman lips are heavy for East Asian faces (pass 2: 0.25 still over-full)
+                       ("mouth-upperlip-volume-decr", 0.30)]
 SURVIVORS = [
     dict(index=0, id="kaito", name_en="Kaito Shinohara", name_jp="篠原 海斗",
          blurb="27. Bicycle courier. Knows every back street between Shibuya and Ebisu.",
-         phenotype=dict(gender=1.0, age=0.515, muscle=0.6, weight=0.47, height=0.56, proportions=0.75, cupsize=0.5, firmness=0.5),
-         targets=[("head-oval", 0.35), ("nose-scale-horiz-incr", 0.15), ("chin-width-decr", 0.2), ("l-eye-epicanthus-in", 0.0)],
+         phenotype=dict(gender=1.0, age=0.515, muscle=0.62, weight=0.45, height=0.56, proportions=0.75, cupsize=0.5, firmness=0.5),
+         targets=FACE_TARGETS_COMMON + [("head-square", 0.3), ("chin-bones-incr", 0.35), ("chin-prominent-incr", 0.25), ("chin-width-incr", 0.3),
+                  ("eyebrows-trans-forward", 0.2), ("head-fat-decr", 0.2),
+                  ("both-cheek-bones-incr", 0.25), ("both-cheek-volume-decr", 0.3), ("eyebrows-trans-down", 0.25),
+                  ("both-eye-epicanthus-in", 0.25), ("nose-scale-horiz-incr", 0.1), ("mouth-scale-horiz-decr", 0.1),
+                  ("neck-scale-horiz-incr", 0.2)],
          skin="young_asian_male", skin_tint=(0.98, 0.95, 0.92),
-         hair=("short01", None), hair_color=None, hair_cards=("messy", 101),
-         brows="eyebrow008", lashes="eyelashes02", eyes="brown",
-         cloth=[("male_casualsuit05", (0, 0, 2048, 1536), dict(blue_dark=0.45), 0.32, 0.0),
-                ("punkduck_comfortable_sneakers", (0, 1536, 1024, 512), None, 0.35, 0.0)]),
+         hair=("short01", None), hair_color=None, hair_cards=("messy", 101),   # CC0 guide (covers the painted stubble hairline)
+         brows="eyebrow004", lashes="eyelashes01", eyes="brown",
+         # courier: rust-orange hooded shell (sweat jacket re-tinted), charcoal cargo pants, sneakers, messenger bag
+         cloth=[("elvs_hooded_sweat_jacket1", (0, 0, 1024, 1024), dict(tint=(0.56, 0.22, 0.07), amount=1.0, normalize=0.8), 0.42, 0.0),
+                ("cortu_cargo_pants", (1024, 0, 1024, 1024), dict(tint=(0.13, 0.13, 0.12), amount=1.0), 0.3, 0.0),
+                ("punkduck_comfortable_sneakers", (0, 1024, 1024, 512), None, 0.35, 0.0),
+                # pass 2: charcoal tee under the open jacket (bare chest + a cut skin edge showed in the neckline)
+                ("toigo_basic_tucked_t-shirt", (0, 1536, 1024, 512), dict(tint=(0.075, 0.078, 0.085), amount=1.0, normalize=0.3), 0.25, 0.0)],
+         tuck={"toigo_basic_tucked_t-shirt": 0.006},
+         acc_rect=(1024, 1024, 1024, 1024), accessories=["messenger_bag"]),
     dict(index=1, id="ren", name_en="Ren Takeda", name_jp="武田 蓮",
          blurb="42. Sales manager. Missed the last train home - the night everyone vanished.",
-         phenotype=dict(gender=1.0, age=0.63, muscle=0.5, weight=0.55, height=0.578, proportions=0.6, cupsize=0.5, firmness=0.5),
-         targets=[("head-square", 0.35), ("chin-width-incr", 0.2), ("nose-hump-incr", 0.15), ("head-age-incr", 0.25)],
+         phenotype=dict(gender=1.0, age=0.63, muscle=0.5, weight=0.56, height=0.578, proportions=0.6, cupsize=0.5, firmness=0.5),
+         targets=FACE_TARGETS_COMMON + [("head-square", 0.35), ("chin-width-incr", 0.25), ("head-age-incr", 0.3),
+                  ("both-eye-bag-incr", 0.35), ("mouth-angles-down", 0.2), ("nose-hump-incr", 0.15), ("eyebrows-trans-down", 0.2),
+                  ("both-cheek-volume-decr", 0.15), ("both-eye-epicanthus-in", 0.2)],
          skin="middleage_asian_male", skin_tint=(0.97, 0.94, 0.90),
-         hair=("culturalibre_hair_02", None), hair_color=None, hair_cards=("side", 202),
-         brows="eyebrow007", lashes="eyelashes01", eyes="brown",
+         hair=("short01", None), hair_color=None, hair_cards=("side", 202),   # CC0 guide (culturalibre_hair_02 is AGPL)
+         brows="eyebrow008", lashes="eyelashes01", eyes="brown",
          cloth=[("toigo_male_suit_tie_and_jacket", (0, 0, 2048, 1536), None, 0.30, 0.0),
-                ("mindfront_shoes_oxford_male", (0, 1536, 1024, 512), None, 0.62, 0.0)]),
+                ("mindfront_shoes_oxford_male", (0, 1536, 1024, 512), None, 0.62, 0.0)],
+         acc_rect=(1536, 1536, 512, 512), accessories=["glasses"]),
     dict(index=2, id="mio", name_en="Mio Arakawa", name_jp="荒川 美緒",
          blurb="20. Art student, night shifts at a konbini in Koenji. Quick and quiet.",
-         phenotype=dict(gender=0.0, age=0.42, muscle=0.45, weight=0.42, height=0.628, proportions=0.7, cupsize=0.42, firmness=0.6),
-         targets=[("head-oval", 0.4), ("chin-width-decr", 0.25), ("nose-scale-horiz-decr", 0.1)],
+         phenotype=dict(gender=0.0, age=0.39, muscle=0.45, weight=0.42, height=0.62, proportions=0.72, cupsize=0.42, firmness=0.6),
+         targets=FACE_TARGETS_COMMON + [("head-oval", 0.4), ("chin-width-decr", 0.2), ("nose-scale-horiz-decr", 0.1),
+                  ("nose-point-width-decr", 0.15), ("both-eye-epicanthus-in", 0.3), ("both-cheek-volume-incr", 0.1)],
          skin="young_asian_female", skin_tint=(1.0, 0.97, 0.95),
-         hair=("ponytail01", "dariush086_ponytail01_black/dariush086_ponytail01_black.mhmat"), hair_color=None,
-         brows="eyebrow001", lashes="eyelashes04", eyes="brown",
-         cloth=[("elvs_hooded_sweat_jacket1", (0, 0, 1024, 1024), dict(tint=(0.36, 0.35, 0.34), amount=1.0, normalize=0.8), 0.25, 0.0),   # heather grey
-                ("punkduck_female_tight_jeans", (1024, 0, 1024, 2048), None, 0.3, 0.0),
-                ("punkduck_running_shoes_01", (0, 1024, 1024, 1024), None, 0.38, 0.0)]),
+         hair=("toigo_blunt_bob_with_bangs", None), hair_color=(0.075, 0.06, 0.052),
+         brows="eyebrow001", brow_body=0.42, lashes="eyelashes02", eyes="brown",
+         # art student: oversized mustard knit, indigo jeans, running shoes, paint-smudged canvas tote
+         cloth=[("mindfront_knitted_sweater_02", (0, 0, 1024, 1024), dict(tint=(0.52, 0.36, 0.10), amount=1.0, normalize=0.7), 0.2, 0.0),
+                ("punkduck_female_tight_jeans", (1024, 0, 1024, 2048), dict(only="blue", tint=(0.20, 0.26, 0.36), amount=0.6), 0.3, 0.0),
+                ("punkduck_running_shoes_01", (0, 1024, 1024, 512), None, 0.38, 0.0)],
+         acc_rect=(0, 1536, 1024, 512), accessories=["tote"]),
     dict(index=3, id="saki", name_en="Saki Morimoto", name_jp="森本 沙希",
          blurb="34. ER nurse at a Shinjuku hospital, coming off a double shift. Steady hands.",
-         phenotype=dict(gender=0.0, age=0.57, muscle=0.5, weight=0.48, height=0.605, proportions=0.7, cupsize=0.5, firmness=0.55),
-         targets=[("head-round", 0.2), ("cheek-bones-incr", 0.0), ("nose-point-width-decr", 0.15)],
+         phenotype=dict(gender=0.0, age=0.57, muscle=0.5, weight=0.47, height=0.605, proportions=0.7, cupsize=0.5, firmness=0.55),
+         targets=FACE_TARGETS_COMMON + [("head-round", 0.15), ("both-cheek-bones-incr", 0.25), ("nose-point-width-decr", 0.1),
+                  ("both-eye-bag-incr", 0.2), ("both-eye-epicanthus-in", 0.2), ("chin-prominent-incr", 0.1)],
          skin="middleage_asian_female", skin_tint=(1.0, 0.97, 0.95),
-         hair=("toigo_inverted_bob_with_bangs", None), hair_color=None,
-         brows="eyebrow003", lashes="eyelashes03", eyes="brown",
-         cloth=[("mindfront_cardigan_long_open_front", (0, 0, 1024, 2048), dict(tint=(0.50, 0.40, 0.30), amount=1.0, gain=1.0, gamma=1.0), 0.22, 0.0),
-                ("mindfront_knitted_sweater_02", (1024, 0, 1024, 1024), dict(tint=(0.14, 0.14, 0.15), amount=0.85, gain=1.0, gamma=1.0), 0.2, 0.0),
-                ("mindfront_female_trousers_1", (1024, 1024, 512, 1024), dict(tint=(0.10, 0.10, 0.11), amount=0.8, gain=1.0, gamma=1.0), 0.3, 0.0),
-                ("toigo_ankle_boots_female", (1536, 1024, 512, 1024), dict(tint=(0.16, 0.10, 0.07), amount=1.0, gain=1.0, gamma=1.0), 0.5, 0.0)],
-         layers={"mindfront_knitted_sweater_02": ["mindfront_cardigan_long_open_front"],
-                 "mindfront_female_trousers_1": ["mindfront_cardigan_long_open_front"]}),
+         hair=("elvs_reverse_french_braid_bun", None), hair_color=(0.07, 0.055, 0.048),   # CC-BY Elvaerwyn: tied back for shift work
+         brows="eyebrow002", brow_body=0.42, lashes="eyelashes02", eyes="brown",
+         cloth=[("mindfront_cardigan_long_open_front", (0, 0, 1024, 2048), dict(tint=(0.075, 0.09, 0.14), amount=1.0, normalize=0.4), 0.28, 0.0),   # flat navy (the knit pattern read as camo)
+                ("toigo_basic_tucked_t-shirt", (1024, 0, 1024, 1024), dict(tint=(0.17, 0.38, 0.42), amount=1.0, normalize=0.25), 0.2, 0.0),   # flat scrubs (no print)
+                ("mindfront_female_trousers_1", (1024, 1024, 512, 1024), dict(tint=(0.16, 0.36, 0.40), amount=1.0, normalize=0.25), 0.22, 0.0),
+                ("punkduck_running_shoes_01", (1536, 1024, 512, 512), dict(tint=(0.60, 0.61, 0.60), amount=1.0, normalize=0.6), 0.35, 0.0)],   # low (the tennis shoes are high-tops: collars poked through the trousers)
+         # no occlusion layers: the coat is open at the front, culling under it cut holes in the scrubs; the scrubs
+         # are pulled in instead so they don't poke through the coat lapels
+         tuck={"toigo_basic_tucked_t-shirt": 0.008}, hair_edge_floor=0.35,   # w14: soft swoop edge (no dark rim line)
+         acc_rect=(1536, 1536, 512, 512), accessories=["badge"]),
 ]
+
+# ARKit face units (faceunits01 pack, CC0, Mika Suominen) baked into blend shapes on the Head mesh. Pairs listed as
+# (blend shape name, [units]) - left/right halves merged where the game never needs them apart (saves memory).
+FACE_SHAPES = [
+    ("Blink_L", ["eyeBlinkLeft"]), ("Blink_R", ["eyeBlinkRight"]),
+    ("Squint", ["eyeSquintLeft", "eyeSquintRight"]), ("Wide", ["eyeWideLeft", "eyeWideRight"]),
+    ("BrowInnerUp", ["browInnerUp"]), ("BrowDown", ["browDownLeft", "browDownRight"]),
+    ("BrowOuterUp", ["browOuterUpLeft", "browOuterUpRight"]),
+    ("MouthFrown", ["mouthFrownLeft", "mouthFrownRight"]), ("MouthStretch", ["mouthStretchLeft", "mouthStretchRight"]),
+    ("MouthPress", ["mouthPressLeft", "mouthPressRight"]), ("JawOpen", ["jawOpen"]),
+    ("NoseSneer", ["noseSneerLeft", "noseSneerRight"]), ("CheekSquint", ["cheekSquintLeft", "cheekSquintRight"]),
+    ("Smile", ["mouthSmileLeft", "mouthSmileRight"]),
+]
+
+
+def expand_targets(pairs):
+    out = []
+    for t, v in pairs:
+        if t.startswith("both-"):
+            out += [("l-" + t[5:], v), ("r-" + t[5:], v)]
+        else:
+            out.append((t, v))
+    return out
+
+
+def load_face_units(body, units):
+    """Load ARKit face-unit targets as '!ex-<unit>' shape keys (value 0) on the MakeHuman basemesh."""
+    from bl_ext.user_default.mpfb.services.targetservice import TargetService
+    tdir = os.path.join(DATA, "targets", "faceunits")
+    for u in units:
+        if body.data.shape_keys and u in body.data.shape_keys.key_blocks: continue
+        p = os.path.join(tdir, u + ".target")
+        if not os.path.exists(p): p += ".gz"
+        if not os.path.exists(p): raise FileNotFoundError(p + " - run tools/character/fetch_character_assets.py + setup_mpfb.py")
+        # plain ARKit names: FaceService.interpolate_targets only transfers keys named like ARKIT_FACEUNITS
+        TargetService.load_target(body, p, weight=0.0, name=u)
 
 
 def log(*a):
@@ -188,6 +251,18 @@ def recolor(rgb, rc):
         dark = (lum * np.array([0.55, 0.65, 1.0], np.float32)) * rc["blue_dark"] * 1.4
         rgb = rgb * (1 - m) + dark * m
         if "tint" not in rc: return rgb
+    only = rc.get("only")
+    if only:   # re-colour one part of a multi-garment texture (e.g. only the grey-green jacket of a jacket+shirt+jeans set)
+        mx, mn = rgb.max(-1), rgb.min(-1)
+        sat = (mx - mn) / np.maximum(mx, 1e-4)
+        if only == "grey":
+            sel = np.clip((0.32 - sat) * 8.0, 0, 1) * np.clip((mx - 0.03) * 20.0, 0, 1)
+        elif only == "blue":
+            sel = np.clip((rgb[..., 2] - np.maximum(rgb[..., 0], rgb[..., 1])) * 6.0, 0, 1)
+        else:
+            sel = np.clip((rgb[..., 0] - np.maximum(rgb[..., 1], rgb[..., 2])) * 6.0, 0, 1)
+        sub = dict(rc); sub.pop("only"); sub.pop("blue_dark", None)
+        return rgb * (1 - sel[..., None]) + recolor(rgb, sub) * sel[..., None]
     lum = rgb[..., 0] * 0.2126 + rgb[..., 1] * 0.7152 + rgb[..., 2] * 0.0722
     if rc.get("normalize"):   # very dark sources: keep only the relative detail, centred on 0.5 (contrast x normalize)
         # reference = median of every non-empty texel (Mio's hoodie fabric sits at ~0.001 after diffuseColor; its white
@@ -230,7 +305,7 @@ def delete_verts_in_group(o, group, thresh=0.5):
     return len(kill)
 
 
-def occlusion_cull(inner, outers, max_dist=0.05, shrink=0.0, erode=0):
+def occlusion_cull(inner, outers, max_dist=0.05, shrink=0.0, erode=0, protect=None):
     """Delete faces of `inner` whose every vertex is covered by an outer layer (ray along the normal hits an outer
     mesh within max_dist). Optionally push the remaining covered vertices inward by `shrink` metres (anti poke-through).
     erode: rings of covered vertices next to uncovered ones that are kept anyway, so the cut edge of the inner layer
@@ -241,15 +316,19 @@ def occlusion_cull(inner, outers, max_dist=0.05, shrink=0.0, erode=0):
         bm = bmesh.new(); bm.from_object(o, dg); bm.transform(o.matrix_world)
         trees.append(BVHTree.FromBMesh(bm)); bm.free()
     me = inner.data; mw = inner.matrix_world; n3 = mw.to_3x3().inverted().transposed()
-    covered = [False] * len(me.vertices); near = [False] * len(me.vertices)
+    covered = [False] * len(me.vertices); near = [False] * len(me.vertices); sink = []
     for v in me.vertices:
         co = mw @ v.co; nn = (n3 @ v.normal).normalized()
         start = co - nn * 0.004
         hit = 0
         for dirv in (nn, (nn + Vector((0, 0, 0.35))).normalized(), (nn - Vector((0, 0, 0.35))).normalized()):
             if any(t.ray_cast(start, dirv, max_dist)[0] is not None for t in trees): hit += 1
-        covered[v.index] = hit == 3
+        prot = protect is not None and protect(co)
+        covered[v.index] = hit == 3 and not prot
         near[v.index] = hit >= 1
+        if prot and hit == 3: sink.append(v.index)
+    for i in sink:   # kept neck skin under a collar / tucked top: 10 mm in, so it never pokes through the garment
+        v = me.vertices[i]; v.co -= v.normal * 0.010
     bm = bmesh.new(); bm.from_mesh(me)
     bm.verts.ensure_lookup_table()
     for _ in range(erode):
@@ -344,7 +423,7 @@ def make_material(name, albedo, normal=None, mask=None, alpha_clip=False, rough_
     return mat
 
 
-def build_cloth_atlas(sv, clothes_objs, outdir):
+def build_cloth_atlas(sv, clothes_objs, outdir, extra=None):
     """clothes_objs: list of (folder, obj). Writes Cloth_Albedo/Normal/Mask.png (2048). Mask: R metal, G AO, B wet-absorb, A smoothness."""
     A = 2048
     alb = np.zeros((A, A, 4), np.float32); alb[..., 3] = 1
@@ -376,13 +455,90 @@ def build_cloth_atlas(sv, clothes_objs, outdir):
         msk[r0:r1, x:x + w, 1] = np.clip(0.35 + ao * 0.65, 0, 1)
         msk[r0:r1, x:x + w, 2] = 1.0 - min(1.0, smooth)  # porous fabrics darken more when wet
         msk[r0:r1, x:x + w, 3] = np.clip(sm, 0.02, 0.9)
-        set_uv_rect(o, rect, A)
+        set_uv_rect(o, rect, A, pad=12)   # pass 2: 4 px bled the neighbour rect into cuffs at low mips (Saki)
+    if extra is not None and sv.get("acc_rect"):
+        extra(ACC.Painter(alb, nrm, msk, A, sv["acc_rect"]))
     p = {k: os.path.join(outdir, f"{sv['id']}_Cloth_{k}.png") for k in ("Albedo", "Normal", "Mask")}
     save_rgba(alb, p["Albedo"]); save_rgba(nrm, p["Normal"], srgb=False); save_rgba(msk, p["Mask"], srgb=False)
     return p
 
 
-def build_face_atlas(sv, eyes, brows, lashes, outdir):
+def _box_blur(a, r, n=3):
+    for _ in range(n):
+        acc = a.copy()
+        for k in range(1, r + 1):
+            acc += np.roll(a, k, 0) + np.roll(a, -k, 0)
+        a = acc / (2 * r + 1)
+        acc = a.copy()
+        for k in range(1, r + 1):
+            acc += np.roll(a, k, 1) + np.roll(a, -k, 1)
+        a = acc / (2 * r + 1)
+    return a
+
+
+def fuller_brow(d, body_alpha=0.6):
+    """Pass 2: the MakeHuman brow textures are fine pencil strokes; under the 0.4 alpha test only their cores survive
+    (thin ink lines). Give the brow a soft hair-coloured body (blurred stroke coverage) and keep the strokes darker on
+    top, so it reads as a full brow with hair-stroke detail."""
+    a = d[..., 3].copy()
+    body = np.clip(_box_blur(a, 3) * 2.6, 0, 1)
+    body = body * body * (3 - 2 * body)
+    alpha = np.maximum(a, body * body_alpha)
+    base = np.array([0.125, 0.098, 0.082], np.float32)   # w11: 0.105 read drawn-on
+    stroke = np.clip(a * 1.4, 0, 1)[..., None]
+    out = d.copy()
+    out[..., :3] = base * (1.0 - 0.45 * stroke) + 0.02 * (1 - stroke) * (0.5 - (d[..., :3].mean(-1, keepdims=True)))
+    out[..., 3] = alpha
+    return out
+
+
+def bigger_iris(d, scale=1.14):
+    """Pass 2: eyes read small and staring at phone distance - magnify each iris ~14 % (radial warp, fading back to
+    the sclera) and darken the limbal ring."""
+    h, w = d.shape[:2]
+    lum = d[..., 0] * 0.3 + d[..., 1] * 0.59 + d[..., 2] * 0.11
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    out = d.copy()
+    for half in (xx < w / 2, xx >= w / 2):
+        dark = (lum < 0.3) & half
+        if dark.sum() < 50: continue
+        cx, cy = xx[dark].mean(), yy[dark].mean()
+        R = math.sqrt(dark.sum() / math.pi)
+        r = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
+        t = np.clip((r - R) / (0.6 * R), 0, 1); t = t * t * (3 - 2 * t)
+        s = scale + (1 - scale) * t
+        sx = np.clip(cx + (xx - cx) / s, 0, w - 1.001); sy = np.clip(cy + (yy - cy) / s, 0, h - 1.001)
+        x0 = sx.astype(np.int32); y0 = sy.astype(np.int32); fx = (sx - x0)[..., None]; fy = (sy - y0)[..., None]
+        smp = (d[y0, x0] * (1 - fx) * (1 - fy) + d[y0, x0 + 1] * fx * (1 - fy) + d[y0 + 1, x0] * (1 - fx) * fy + d[y0 + 1, x0 + 1] * fx * fy)
+        ring = 1 - 0.4 * np.exp(-((r - R * scale) / (0.09 * R)) ** 2)
+        m = (r < R * 1.8)[..., None]
+        out = np.where(m, smp * np.concatenate([ring[..., None]] * 3 + [np.ones_like(ring)[..., None]], -1), out)
+    return out
+
+
+def eyelid_ao(face_obj, cl, cr):
+    """Pass 2: upper-lid / corner shadow on the eyeballs as vertex colour R (the face material darkens eye texels by it,
+    HHCharacter.shader) - eyes sit in the head instead of staring out of it."""
+    me = face_obj.data; mw = face_obj.matrix_world
+    lay = me.color_attributes["Col"]
+    uvl = me.uv_layers.active.data
+    n = 0
+    for p in me.polygons:
+        u, v = uvl[p.loop_start].uv
+        if not (u < 0.5 and v > 0.5): continue
+        for li in p.loop_indices:
+            q = mw @ me.vertices[me.loops[li].vertex_index].co
+            c = Vector(cl) if q.x > 0 else Vector(cr)
+            dv = (q - c).normalized()
+            up = max(0.0, min(1.0, (dv.z + 0.05) / 0.5)); up = up * up * (3 - 2 * up)
+            side = max(0.0, min(1.0, (abs(dv.x) - 0.3) / 0.45)); side = side * side * (3 - 2 * side)
+            ao = max(0.6, 1.0 - 0.32 * up - 0.15 * side)   # w11: 0.6/0.3 left dark slits
+            cur = lay.data[li].color_srgb
+            lay.data[li].color_srgb = (ao, cur[1], cur[2], cur[3]); n += 1
+    log("eyelid AO on", n, "eye loops")
+
+
+def build_face_atlas(sv, eyes, brows, lashes, outdir, extra=None):
     """1024 atlas: eye (0,0,512,512), brows (512,0,512,256), lashes (512,256,512,256). Mask A=smoothness."""
     A = 1024
     alb = np.zeros((A, A, 4), np.float32)
@@ -399,15 +555,23 @@ def build_face_atlas(sv, eyes, brows, lashes, outdir):
             sat = np.clip((d[..., :3].max(-1) - d[..., :3].min(-1)) * 4.0, 0, 1)[..., None]
             iris = lum * np.array([1.0, 0.78, 0.58], np.float32) * 1.05
             d[..., :3] = (d[..., :3] * (1 - 0.7 * sat) + iris * 0.7 * sat)
+            d = bigger_iris(d)
         else:
             folder = sv["brows"] if kind == "eyebrows" else sv["lashes"]
             tex = mhclo_material(kind, folder)
-            d = load_rgba(tex["diffuseTexture"], (w, h))
-            if kind == "eyebrows":
-                d[..., :3] = np.array([0.05, 0.04, 0.035]) * (0.6 + 0.4 * d[..., :3])
+            if "diffuseTexture" in tex:
+                d = load_rgba(tex["diffuseTexture"], (w, h))
+            else:   # Mindfront brows/lashes: real strand geometry, untextured (black, opaque) -> soft dark brown
+                d = np.ones((h, w, 4), np.float32)
+                d[..., :3] = (0.06, 0.045, 0.038) if kind == "eyebrows" else (0.03, 0.025, 0.022)
+            if kind == "eyebrows" and "diffuseTexture" in tex:
+                d = fuller_brow(d, sv.get("brow_body", 0.6))
         alb[r0:r1, x:x + w] = d
         msk[r0:r1, x:x + w, 3] = smooth
         set_uv_rect(o, rect, A, pad=2)
+    if extra is not None:   # glasses frames: (0, 512, 256, 256) of the face atlas
+        nrm = np.zeros((A, A, 4), np.float32)
+        extra(ACC.Painter(alb, nrm, msk, A, (0, 512, 256, 256)))
     p = {k: os.path.join(outdir, f"{sv['id']}_Face_{k}.png") for k in ("Albedo", "Mask")}
     save_rgba(alb, p["Albedo"]); save_rgba(msk, p["Mask"], srgb=False)
     return p
@@ -441,10 +605,52 @@ def build_hair_maps(sv, outdir):
     return p
 
 
+def scalp_mask(sv, body, w, h):
+    """Rasterise the body's per-vertex scalp coverage (hair_cards.build_scalp_hair: attribute hh_scalp) into the skin
+    UV layout (rows bottom-up like load_rgba); soft-edged. None when the survivor has no scalp hair."""
+    me = body.data
+    if "hh_scalp" not in me.attributes or not sv.get("hair_cards"): return None
+    vals = [0.0] * len(me.vertices); me.attributes["hh_scalp"].data.foreach_get("value", vals)
+    uv = me.uv_layers.active.data
+    S = 1024
+    img = np.zeros((S, S), np.float32)
+    for poly in me.polygons:
+        vs = [vals[i] for i in poly.vertices]
+        if max(vs) <= 0.01: continue
+        P = [(uv[li].uv[0] * S, uv[li].uv[1] * S) for li in poly.loop_indices]   # Blender pixel rows run bottom-up
+        for k in range(1, len(P) - 1):   # fan triangles, barycentric interpolation of the coverage
+            (x0, y0), (x1, y1), (x2, y2) = P[0], P[k], P[k + 1]
+            c0, c1, c2 = vs[0], vs[k], vs[k + 1]
+            den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+            if abs(den) < 1e-9: continue
+            xa, xb = int(max(0, min(x0, x1, x2) - 1)), int(min(S - 1, max(x0, x1, x2) + 1))
+            ya, yb = int(max(0, min(y0, y1, y2) - 1)), int(min(S - 1, max(y0, y1, y2) + 1))
+            yy, xx = np.mgrid[ya:yb + 1, xa:xb + 1].astype(np.float32) + 0.5
+            l0 = ((y1 - y2) * (xx - x2) + (x2 - x1) * (yy - y2)) / den
+            l1 = ((y2 - y0) * (xx - x2) + (x0 - x2) * (yy - y2)) / den
+            l2 = 1 - l0 - l1
+            inside = (l0 >= -0.02) & (l1 >= -0.02) & (l2 >= -0.02)
+            val = np.clip(l0 * c0 + l1 * c1 + l2 * c2, 0, 1)
+            sub = img[ya:yb + 1, xa:xb + 1]
+            sub[inside] = np.maximum(sub[inside], val[inside])
+    for _ in range(3):   # soften (box blur)
+        img = (img + np.roll(img, 1, 0) + np.roll(img, -1, 0) + np.roll(img, 1, 1) + np.roll(img, -1, 1)) / 5
+    if (w, h) != (S, S):
+        img = np.repeat(np.repeat(img, h // S, 0), w // S, 1) if (h % S == 0 and w % S == 0) else img
+    return img
+
+
 def build_skin_maps(sv, body, outdir):
     src = glob.glob(os.path.join(DATA, "skins", sv["skin"], "*.png"))[0]
     d = load_rgba(src)
     d[..., :3] *= np.array(sv.get("skin_tint", (1, 1, 1)), np.float32)
+    scalp = scalp_mask(sv, body, d.shape[1], d.shape[0])
+    if scalp is not None:   # scalp under card hair = hair colour (no skin between strands, no bald patches)
+        src_c = os.path.join(ROOT, "art", "character", "hair", f"{sv['id']}_cards.png")
+        hc = load_rgba(src_c)
+        patch = hc[:200]   # bottom rows = the cap patch (Blender pixel rows run bottom-up)
+        hcol = np.median(patch[..., :3][patch[..., 3] > 0.5], axis=0) * 0.8
+        d[..., :3] = d[..., :3] * (1 - 0.92 * scalp[..., None]) + hcol[None, None, :] * 0.92 * scalp[..., None]
     p = {"Albedo": os.path.join(outdir, f"{sv['id']}_Skin_Albedo.png"),
          "Mask": os.path.join(outdir, f"{sv['id']}_Skin_Mask.png")}
     save_rgba(d, p["Albedo"])
@@ -472,13 +678,16 @@ def bake_ao(obj, size):
         sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = 24
         sc.render.bake.margin = 8
         img = bpy.data.images.new("ao_bake", size, size, alpha=False, float_buffer=False)
-        mat = obj.active_material
+        mat = obj.active_material or next((m.material for m in obj.material_slots if m.material), None)
+        tmp = mat is None
+        if tmp:   # no material on the skin at this point: bake through a temporary one (removed again below)
+            mat = bpy.data.materials.new("ao_tmp"); mat.use_nodes = True; obj.data.materials.append(mat)
         nt = mat.node_tree
         node = nt.nodes.new("ShaderNodeTexImage"); node.image = img
         nt.nodes.active = node
         hidden = []
         for o in bpy.context.view_layer.objects:
-            if o.type == "MESH" and o != obj and not o.hide_render:
+            if o is not None and o.type == "MESH" and o != obj and not o.hide_render:
                 o.hide_render = True; hidden.append(o)
         select_only([obj])
         t0 = time.time()
@@ -487,11 +696,101 @@ def bake_ao(obj, size):
         for o in hidden: o.hide_render = False
         a = np.empty(size * size * 4, np.float32); img.pixels.foreach_get(a)
         nt.nodes.remove(node); bpy.data.images.remove(img)
+        if tmp: obj.data.materials.pop(index=len(obj.data.materials) - 1); bpy.data.materials.remove(mat)
         ao = a.reshape(size, size, 4)[..., 0]
         return np.clip(0.25 + 0.75 * ao, 0, 1)
     except Exception as e:
-        log("AO bake failed:", e)
+        import traceback; log("AO bake failed:", e, traceback.format_exc()[-600:])
         return None
+
+
+# ------------------------------------------------------------------------------------------------ face rig
+def store_face_deltas(o):
+    """Expression shape keys ('!ex-<unit>', from load_face_units / FaceService.interpolate_targets) -> one FLOAT_VECTOR
+    point attribute 'hhx_<Shape>' per FACE_SHAPES entry (sum of its units). Zeroes the keys so baking keeps a neutral face."""
+    sk = o.data.shape_keys
+    if not sk: return 0
+    kb = sk.key_blocks
+    n = len(o.data.vertices); cnt = 0
+    for name, units in FACE_SHAPES:
+        acc = np.zeros(n * 3, np.float32); found = False
+        for u in units:
+            k = kb.get(u) or kb.get("!ex-" + u)
+            if k is None: continue
+            a = np.empty(n * 3, np.float32); k.data.foreach_get("co", a)
+            b = np.empty(n * 3, np.float32); k.relative_key.data.foreach_get("co", b)
+            acc += a - b; found = True
+        if not found or float(np.abs(acc).max()) < 1e-6: continue
+        at = o.data.attributes.get("hhx_" + name) or o.data.attributes.new("hhx_" + name, "FLOAT_VECTOR", "POINT")
+        at.data.foreach_set("vector", acc); cnt += 1
+    units = {u for _, us in FACE_SHAPES for u in us}
+    for k in kb:
+        if k.name.startswith("!ex-") or k.name in units: k.value = 0.0
+    return cnt
+
+
+def make_face_shapes(o, z_cut=None):
+    """'hhx_*' attributes -> blend shapes (Basis + one key per FACE_SHAPES entry), attributes removed.
+    z_cut: height of the Head/Body split. Deltas are pinned to 0 on that seam and fade in over 2.5 cm above it,
+    otherwise the jaw/mouth shapes pull the Head edge away from the Body and open a crack under the chin."""
+    names = [f"hhx_{n}" for n, _ in FACE_SHAPES if o.data.attributes.get(f"hhx_{n}") is not None]
+    if not names: return []
+    n = len(o.data.vertices)
+    base = np.empty(n * 3, np.float32); o.data.vertices.foreach_get("co", base)
+    pin = np.ones(n, np.float32)
+    if z_cut is not None:
+        import bmesh
+        from mathutils.kdtree import KDTree
+        bm = bmesh.new(); bm.from_mesh(o.data); mw = o.matrix_world
+        seam = [mw @ v.co for v in bm.verts if v.is_boundary and (mw @ v.co).z < z_cut + 0.012]
+        bm.free()
+        if seam:
+            kd = KDTree(len(seam))
+            for i, p in enumerate(seam): kd.insert(p, i)
+            kd.balance()
+            for i, v in enumerate(o.data.vertices):
+                d = kd.find(mw @ v.co)[2]
+                t = min(1.0, d / 0.025); pin[i] = t * t * (3 - 2 * t)
+        log("face shapes: seam verts pinned", len(seam))
+    o.shape_key_add(name="Basis", from_mix=False)
+    made = []
+    for nm in names:
+        d = np.empty(n * 3, np.float32); o.data.attributes[nm].data.foreach_get("vector", d)
+        d = (d.reshape(-1, 3) * pin[:, None]).reshape(-1)
+        if float(np.abs(d).max()) < 1e-6: continue
+        k = o.shape_key_add(name=nm[4:], from_mix=False); k.data.foreach_set("co", base + d); made.append(nm[4:])
+    strip_face_attrs(o)
+    return made
+
+
+def strip_face_attrs(o):
+    for a in [a.name for a in o.data.attributes if a.name.startswith("hhx_")]:
+        o.data.attributes.remove(o.data.attributes[a])
+
+
+def add_eye_bones(rig, eyes):
+    """Two deform bones (eye_l / eye_r, children of 'head') at the eyeball centres; each eyeball skinned 100 % to its
+    bone, so the game can aim the eyes (Unity Humanoid LeftEye / RightEye). Returns the two centres (world)."""
+    mw = eyes.matrix_world
+    pts = [mw @ v.co for v in eyes.data.vertices]
+    def centre(ps):
+        lo = Vector((min(p.x for p in ps), min(p.y for p in ps), min(p.z for p in ps)))
+        hi = Vector((max(p.x for p in ps), max(p.y for p in ps), max(p.z for p in ps)))
+        return (lo + hi) * 0.5
+    cl = centre([p for p in pts if p.x > 0]); cr = centre([p for p in pts if p.x <= 0])
+    select_only([rig]); bpy.ops.object.mode_set(mode="EDIT")
+    eb = rig.data.edit_bones; inv = rig.matrix_world.inverted()
+    for name, c in (("eye_l", cl), ("eye_r", cr)):
+        b = eb.get(name) or eb.new(name)
+        b.head = inv @ c; b.tail = inv @ (c + Vector((0, -0.03, 0))); b.roll = 0.0
+        b.parent = eb["head"]; b.use_deform = True; b.use_connect = False
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for g in list(eyes.vertex_groups): eyes.vertex_groups.remove(g)
+    gl = eyes.vertex_groups.new(name="eye_l"); gr = eyes.vertex_groups.new(name="eye_r")
+    for v in eyes.data.vertices:
+        (gl if (mw @ v.co).x > 0 else gr).add([v.index], 1.0, "REPLACE")
+    log("eye bones", [round(x, 3) for x in cl], [round(x, 3) for x in cr])
+    return cl, cr
 
 
 # ------------------------------------------------------------------------------------------------ build one
@@ -506,7 +805,7 @@ def build(sv):
     info["name"] = sv["id"]
     ph = dict(sv["phenotype"]); ph["race"] = {"asian": 1.0, "caucasian": 0.0, "african": 0.0}
     info["phenotype"] = ph
-    info["targets"] = [{"target": t, "value": v} for t, v in sv["targets"] if v]
+    info["targets"] = [{"target": t, "value": v} for t, v in expand_targets(sv["targets"]) if v]
     info["rig"] = "game_engine"
     info["eyes"] = mhclo_path("eyes", "low-poly")
     info["eyebrows"] = mhclo_path("eyebrows", sv["brows"])
@@ -527,6 +826,14 @@ def build(sv):
             src = o.get("MPFB_GEN_asset_source", "") or ""
             if prefix_folder in o.name or prefix_folder in str(src): return o
         return None
+
+    # --- ARKit face units -> per-vertex deltas, kept as mesh attributes through every edit below (deletes, T-pose,
+    #     joins) and turned into blend shapes on the final "Head" mesh (make_face_shapes)
+    load_face_units(body, sorted({u for _, us in FACE_SHAPES for u in us}))
+    from bl_ext.user_default.mpfb.services.faceservice import FaceService
+    FaceService.interpolate_targets(body)
+    nfs = {o.name: store_face_deltas(o) for o in [body, find(sv["brows"]), find(sv["lashes"])] if o is not None}
+    log("face shapes stored", nfs)
 
     # --- bake shape keys, remove helpers + skin under clothes
     select_only([body])
@@ -558,25 +865,59 @@ def build(sv):
         for md in list(m.modifiers):
             if md.type in ("SUBSURF", "MASK"): m.modifiers.remove(md)
     tpose(rig, meshes)
+    eye_l, eye_r = add_eye_bones(rig, eyes)
 
     # --- remove skin / inner layers hidden under clothes (fewer triangles, no poke-through)
     cmap = dict(clothes)
-    n = occlusion_cull(body, [o for _, o in clothes], 0.06, erode=2)
+    # pass 2: the neck and the top of the chest are never culled - collars stand off the skin, and the cut skin border
+    # showed as a jagged edge / grey gap inside every neckline
+    clav = max((rig.matrix_world @ rig.data.bones[b].head_local).z for b in ("clavicle_l", "clavicle_r"))
+    n = occlusion_cull(body, [o for _, o in clothes], 0.06, erode=2,
+                       protect=lambda p: p.z > clav - 0.035 and abs(p.x) < 0.085)
     log("occlusion-culled body faces", n)
     for inner, outers in sv.get("layers", {}).items():
         n = occlusion_cull(cmap[inner], [cmap[x] for x in outers], 0.05, shrink=0.01)
         log("occlusion-culled", inner, n)
+    for inner, mm in sv.get("tuck", {}).items():
+        # pull an under-layer in along its normals ONLY where another garment covers it (open coat lapels, jacket):
+        # the visible collar opening stays put (w13/w14: tucking it everywhere, or nowhere near the collar, left the
+        # tee and the coat collar interpenetrating = jagged shards)
+        o = cmap[inner]; o.data.update(); mw = o.matrix_world; n3 = mw.to_3x3().inverted().transposed()
+        dg = bpy.context.evaluated_depsgraph_get(); trees = []
+        for nm, oc in clothes:
+            if nm == inner: continue
+            bmo = bmesh.new(); bmo.from_object(oc, dg); bmo.transform(oc.matrix_world)
+            trees.append(BVHTree.FromBMesh(bmo)); bmo.free()
+        nt = 0
+        for v in o.data.vertices:
+            co = mw @ v.co; nn = (n3 @ v.normal).normalized(); start = co - nn * 0.003
+            hits = sum(1 for dv in (nn, (nn + Vector((0, 0, 0.35))).normalized(), (nn - Vector((0, 0, 0.35))).normalized())
+                       if any(t.ray_cast(start, dv, 0.05)[0] is not None for t in trees))
+            if hits >= 2:
+                v.co -= v.normal * mm; nt += 1
+        log("tucked", inner, mm, "covered verts", nt, "/", len(o.data.vertices))
 
     # --- hair: strand cards for the short cuts, soft border + root occlusion colours for the rest
     if sv.get("hair_cards"):
-        hair = HC.build_card_hair(hair, body, sv["hair_cards"][0], sv["hair_cards"][1], log=log)
+        hair = HC.build_scalp_hair(hair, body, sv["hair_cards"][0], sv["hair_cards"][1], eye_l, eye_r, log=log)
     else:
-        HC.add_hair_colors(hair)
+        HC.add_hair_colors(hair, floor=sv.get("hair_edge_floor", 0.8))
 
     # --- textures + atlases
     skin = build_skin_maps(sv, body, outdir)
-    cloth = build_cloth_atlas(sv, clothes, outdir)
-    face = build_face_atlas(sv, eyes, brows, lashes, outdir)
+    acc_body, acc_head = [], []
+    def make_acc(painter):
+        surf = ACC.Surface([body] + [o for _, o in clothes], rig)
+        for a in sv.get("accessories", []):
+            if a == "glasses": continue
+            o, _ = getattr(ACC, a)(rig, surf, painter, log=log)
+            acc_body.append(o)
+    def make_glasses(painter):
+        if "glasses" in sv.get("accessories", []):
+            o, _ = ACC.glasses(rig, eye_l, eye_r, painter, log=log)
+            acc_head.append(o)
+    cloth = build_cloth_atlas(sv, clothes, outdir, make_acc)
+    face = build_face_atlas(sv, eyes, brows, lashes, outdir, make_glasses)
     hairm = build_hair_maps(sv, outdir)
     m_skin = make_material(f"{sv['id']}_Skin", skin["Albedo"], None, skin["Mask"])
     m_cloth = make_material(f"{sv['id']}_Cloth", cloth["Albedo"], cloth["Normal"], cloth["Mask"])
@@ -586,11 +927,11 @@ def build(sv):
     def set_mat(o, m):
         o.data.materials.clear(); o.data.materials.append(m)
     set_mat(body, m_skin); set_mat(hair, m_hair)
-    for o in (eyes, brows, lashes): set_mat(o, m_face)
-    for _, o in clothes: set_mat(o, m_cloth)
+    for o in (eyes, brows, lashes) + tuple(acc_head): set_mat(o, m_face)
+    for o in [o for _, o in clothes] + acc_body: set_mat(o, m_cloth)
 
     # --- budget: decimate clothes, least visible items first (shoes, then trousers, tops last; never below a floor)
-    select_only([eyes, brows, lashes], eyes); bpy.ops.object.join(); face_obj = eyes; face_obj.name = f"{sv['id']}_FaceTmp"
+    select_only([eyes, brows, lashes] + acc_head, eyes); bpy.ops.object.join(); face_obj = eyes; face_obj.name = f"{sv['id']}_FaceTmp"
     fixed = tri_count(body) + tri_count(face_obj)
     hair_t = tri_count(hair)
     if hair_t > 6500 and not sv.get("hair_cards"):
@@ -615,13 +956,15 @@ def build(sv):
             apply_modifier(o, md.name)
             excess -= t - tri_count(o)
             log(f"decimated {folder}: {t} -> {tri_count(o)}")
-    cl = [o for _, o in clothes]
+    cl = [o for _, o in clothes] + acc_body
     select_only(cl, cl[0]); bpy.ops.object.join(); cloth_obj = cl[0]; cloth_obj.name = f"{sv['id']}_ClothTmp"
     log("tris body", tri_count(body), "face", tri_count(face_obj), "hair", tri_count(hair), "cloth", f"{ct}->{tri_count(cloth_obj)}")
 
     # --- smooth shading + custom normals for the skin so the neck seam is invisible after the split
     for o in (body, cloth_obj, face_obj) + (() if sv.get("hair_cards") else (hair,)):
         select_only([o]); bpy.ops.object.shade_smooth()
+    if acc_body:   # hard edges on the bag / card boxes (garments have no edges this sharp)
+        select_only([cloth_obj]); bpy.ops.object.shade_smooth_by_angle(angle=math.radians(50))
     me = body.data
     vn = [v.normal.copy() for v in me.vertices]
     me.normals_split_custom_set_from_vertices(vn)
@@ -641,9 +984,13 @@ def build(sv):
 
     # --- final renderers (+ LOD1 copies for remote players beyond ~6 m)
     for o in (head_skin, face_obj): HC.add_color_layer(o)
+    eyelid_ao(face_obj, eye_l, eye_r)
     select_only([body, cloth_obj], body); bpy.ops.object.join(); body.name = "Body"; body.data.name = f"{sv['id']}_Body"
     lods = make_lod1(sv, body, head_skin, face_obj, hair)
     select_only([head_skin, face_obj, hair], head_skin); bpy.ops.object.join(); head_skin.name = "Head"; head_skin.data.name = f"{sv['id']}_Head"
+    shapes = make_face_shapes(head_skin, z_cut)
+    log("blend shapes on Head", shapes)
+    for o in [body] + lods: strip_face_attrs(o)
     final = [body, head_skin]
     for o in final:
         # keep only deform vertex groups

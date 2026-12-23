@@ -2,30 +2,27 @@ using UnityEngine;
 
 namespace HollowHours.UI
 {
-    /// <summary>Fits this RectTransform to Screen.safeArea (notches, rounded corners, gesture bars). Put it under a full-screen canvas.</summary>
+    /// <summary>Fits this RectTransform to the safe area (notches, punch holes, rounded corners, gesture bars).
+    /// Put it under a full-screen canvas. Reads UIScreen, so captures can simulate a phone.</summary>
     [RequireComponent(typeof(RectTransform))]
     [ExecuteAlways]
     public class SafeAreaFitter : MonoBehaviour
     {
         [Tooltip("Extra inset in reference pixels on every side (phones' rounded corners).")]
         public Vector2 extraInset = new Vector2(24f, 12f);
-        Rect _last; Vector2Int _lastScreen;
+        Rect _last; Vector2 _lastScreen; int _lastVersion = -1;
 
         void OnEnable() => Apply(true);
         void Update() => Apply(false);
 
         void Apply(bool force)
         {
-            var sa = Screen.safeArea;
-            var scr = new Vector2Int(Screen.width, Screen.height);
-            if (!force && sa == _last && scr == _lastScreen) return;
-            _last = sa; _lastScreen = scr;
+            var sa = UIScreen.SafeArea;
+            var scr = UIScreen.Size;
+            if (!force && sa == _last && scr == _lastScreen && _lastVersion == UIScreen.Version) return;
+            _last = sa; _lastScreen = scr; _lastVersion = UIScreen.Version;
             if (scr.x <= 0 || scr.y <= 0) return;
-            var rt = (RectTransform)transform;
-            Vector2 min = new Vector2(sa.xMin / scr.x, sa.yMin / scr.y);
-            Vector2 max = new Vector2(sa.xMax / scr.x, sa.yMax / scr.y);
-            rt.anchorMin = min; rt.anchorMax = max;
-            rt.offsetMin = extraInset; rt.offsetMax = -extraInset;
+            UIScreen.FitSafe((RectTransform)transform, extraInset);
         }
     }
 }

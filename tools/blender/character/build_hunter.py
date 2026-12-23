@@ -812,6 +812,19 @@ def build():
     for o in list(bpy.data.objects):
         if o.type == "MESH" and o not in (body_obj, pipe, lod1): bpy.data.objects.remove(o, do_unlink=True)
 
+    # ---------------------------------------------------------------- sole drop
+    # pass 2: in Unity the idle pose left his boot soles 2.6 cm above the floor (survivors 1.1 cm; the thick soles sit
+    # below the foot bones further than Humanoid's foot-height estimate assumes). Lower all meshes (and the torch) 1.5 cm
+    # relative to the skeleton - invisible at the joints, plants the boots.
+    SOLE_DROP = 0.015
+    for o in (body_obj, lod1, pipe):
+        mw = o.matrix_world; inv = mw.inverted()
+        for v in o.data.vertices:
+            v.co = inv @ ((mw @ v.co) - Vector((0, 0, SOLE_DROP)))
+        o.data.update()
+    torch_pos = Vector(torch_pos) - Vector((0, 0, SOLE_DROP))
+    log("sole drop", SOLE_DROP)
+
     # ---------------------------------------------------------------- facts + export
     top_z = max((body_obj.matrix_world @ v.co).z for v in body_obj.data.vertices)
     facts = dict(id="hunter", height=round(top_z, 3), head_bone_z=round(hb.z, 3),

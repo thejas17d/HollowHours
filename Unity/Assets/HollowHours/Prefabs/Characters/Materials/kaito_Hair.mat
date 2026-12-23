@@ -54,11 +54,12 @@ Material:
     - _DetailTiling: 24
     - _EyeGlint: 0
     - _FlushStrength: 0.6
+    - _HairEdgeFade: 0
     - _HairExpPrimary: 90
     - _HairExpSecondary: 18
     - _HairShiftPrimary: 0.08
     - _HairShiftSecondary: -0.12
-    - _HairSpecStrength: 0.22
+    - _HairSpecStrength: 0.34
     - _HairStrandAxis: 0
     - _HairVertexColor: 1
     - _Metallic: 1

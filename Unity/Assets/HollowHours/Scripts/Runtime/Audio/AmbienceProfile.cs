@@ -113,6 +113,8 @@ namespace HollowHours.Audio
         [Header("Music")]
         public string music;
         [Range(0f, 1f)] public float musicVolume = 0.5f;
+        /// <summary>Level of the adaptive tension score in this scene (0 = no score, e.g. the hub and the title).</summary>
+        [Range(0f, 1f)] public float scoreVolume;
 
         [Header("Space (mixer SFX reverb send)")]
         /// <summary>Send level from SFX to the reverb bus, dB (−80 = off).</summary>

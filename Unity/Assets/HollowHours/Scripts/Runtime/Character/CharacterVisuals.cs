@@ -50,6 +50,14 @@ namespace HollowHours.Character
         public Renderer[] HeadRenderers => headRenderers;
         public Renderer[] BodyRenderers => bodyRenderers;
 
+        /// <summary>Set true (every frame or while it holds) by a system that aims the head/eyes itself (feel's SurvivorIK
+        /// look on the local player). CharacterFace then leaves the head alone and only adds saccades on top of the eyes.</summary>
+        public bool ExternalLook { get; set; }
+
+        CharacterFace _face;
+        /// <summary>Facial life (blinks, eyes, expressions, breathing). Null on prefabs built before wave 3.</summary>
+        public CharacterFace Face => _face != null ? _face : (_face = GetComponent<CharacterFace>());
+
         /// <summary>Humanoid Animator (controller HH_Survivor, applyRootMotion false).</summary>
         public Animator Animator
         {
@@ -185,6 +193,8 @@ namespace HollowHours.Character
             _visible = visible;
             foreach (var r in headRenderers) if (r != null) r.enabled = visible;
             foreach (var r in bodyRenderers) if (r != null) r.enabled = visible;
+            var cs = GetComponent<ContactShadow>();
+            if (cs != null) cs.SetVisible(visible);
         }
 
 #if UNITY_EDITOR

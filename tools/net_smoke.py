@@ -9,6 +9,12 @@ loop     : CAMPAIGN, host + client: Title -> hub (dawn, host ends the day, dusk)
            greybox trial (full script) -> result -> host "On to dawn" -> hub dawn of day 2 (Grace tick) -> quit.
 redlight : CAMPAIGN, solo with Grace 1: waits for dawn instead of a trial -> Grace 0 -> red light -> death -> everyone
            lost -> host begins again -> new survivor at the next dawn -> quit.
+opening  : CAMPAIGN with the story opening (director, docs/STORY.md), solo: cold open -> wake -> explore (bot looks, switches
+           camera, reads the phone) -> the figure (bot crouches) -> the night broadcast -> dusk -> vote -> Last Train ->
+           the broadcast's verdict -> dawn of day 2 (survivor count, chapter 2 card) -> quit.
+opening2 : the same with host + client (both play the opening; one phone read counts for the group).
+skip     : CAMPAIGN, solo, opening on: the host skips at the Wake beat -> straight to dusk -> one night -> quit.
+Add --capture <dir> to any scenario to run WINDOWED (not headless) with -hh-capture: a screenshot at every key moment.
 Logs: C:/Users/Kanishk/.claude/jobs/4b534e8c/tmp/loop/smoke_<scenario>_{host,client,solo}.log
 """
 import os, sys, subprocess, time, re
@@ -16,7 +22,8 @@ import os, sys, subprocess, time, re
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = os.environ.get("HH_NET_TMP", "C:/Users/Kanishk/.claude/jobs/4b534e8c/tmp/loop")
 EXE = os.path.join(os.environ.get("HH_SMOKE_DIR", TMP + "/winbuild"), "HollowHours.exe")
-SCENARIOS = ("full", "death", "solo", "loop", "redlight")
+SCENARIOS = ("full", "death", "solo", "loop", "redlight", "opening", "opening2", "skip")
+STORY = ("opening", "opening2", "skip")
 
 # log lines that must appear (in any instance's log) for a scenario to pass
 REQUIRED = {
@@ -25,6 +32,15 @@ REQUIRED = {
     "solo": ["RESULT Cleared"],
     "loop": ["DAWN day=1", "DUSK day=1", "CHOSEN night 1: thread_02_last_train", "campaign=True", "RESULT Cleared",
              "night over -> dawn", "DAWN day=2 tick=True", "LOOP RESULT"],
+    "opening": ["prologue begins", "beat ColdOpen -> Wake", "beat Wake -> Explore", "story camera on (wake)", "phone read by client",
+                "coach done: Move", "coach done: Interact", "explore ends", "beat Explore -> Watcher", "watcher at", "coach done: Crouch",
+                "beat Watcher -> Broadcast", "prologue done (played through)", "DUSK day=1", "CHOSEN night 1: thread_02_last_train",
+                "house card Thread", "RESULT Cleared", "DAWN day=2 tick=True", "dawn broadcast day=2", "chapter card 2", "LOOP RESULT"],
+    "opening2": ["prologue begins", "beat Wake -> Explore", "phone read by client", "beat Watcher -> Broadcast",
+                 "prologue done (played through)", "DUSK day=1", "CHOSEN night 1: thread_02_last_train", "RESULT Cleared",
+                 "DAWN day=2 tick=True", "dawn broadcast day=2", "LOOP RESULT"],
+    "skip": ["prologue begins", "host skips the opening at Wake", "prologue done (skipped)", "DUSK day=1",
+             "CHOSEN night 1: thread_02_last_train", "RESULT Cleared", "DAWN day=2 tick=True", "LOOP RESULT"],
     "redlight": ["CHOSEN night 1: wait for dawn", "DAWN day=2 tick=True", "grace 1->0", "RED LIGHT over", "DOOMED",
                  "died under the red light", "EVERYONE LOST", "begin again", "newSurvivor=True", "LOOP RESULT"],
 }
@@ -44,12 +60,21 @@ def kill_strays(why):
             print(f"[smoke] killing leftover HollowHours.exe pid {pid} ({why})")
             subprocess.run(["taskkill", "/F", "/T", "/PID", pid], capture_output=True, timeout=30)
 
-def run(scen, dest, variants, timeout):
+def run(scen, dest, variants, timeout, capture=None):
     port = "7791"
-    base = [EXE, "-batchmode", "-nographics", "-hh-bot", "-hh-quit", str(int(timeout))]
-    if scen in ("loop", "redlight"):
-        base += ["-hh-loop", "-hh-day", "3", "-hh-trial-scene", "greybox", "-hh-scenario", "full"]
-        base += ["-hh-nights", "1", "-hh-vote", "first"] if scen == "loop" else ["-hh-nights", "2", "-hh-vote", "dawn", "-hh-grace", "1"]
+    if capture:
+        base = [EXE, "-screen-fullscreen", "0", "-screen-width", "1212", "-screen-height", "540", "-hh-bot", "-hh-quit", str(int(timeout))]
+    else:
+        base = [EXE, "-batchmode", "-nographics", "-hh-bot", "-hh-quit", str(int(timeout))]
+    if scen in ("loop", "redlight") + STORY:
+        # story runs keep an 8 s day: the chapter card goes up 4.8 s into the Day
+        base += ["-hh-loop", "-hh-day", "8" if scen in STORY else "3", "-hh-scenario", "full"]
+        if not capture or dest == "greybox": base += ["-hh-trial-scene", "greybox"]
+        if scen == "redlight": base += ["-hh-nights", "2", "-hh-vote", "dawn", "-hh-grace", "1", "-hh-prologue", "skip"]
+        else: base += ["-hh-nights", "1", "-hh-vote", "first"]
+        if scen == "loop": base += ["-hh-prologue", "skip"]
+        if scen in STORY: base += ["-hh-prologue", "play"]
+        if scen == "skip": base += ["-hh-skip-at", "Wake"]
     else:
         base += ["-hh-scenario", scen, "-hh-dest", dest]
     if variants: base += ["-hh-variants", variants]
@@ -59,10 +84,11 @@ def run(scen, dest, variants, timeout):
         log = os.path.join(TMP, f"smoke_{scen}_{role}.log")
         if os.path.exists(log): os.remove(log)
         logs.append((role, log))
-        procs.append(subprocess.Popen(base + ["-logFile", log, "-hh-name", role.capitalize()] + extra,
+        cap = ["-hh-capture", os.path.join(capture, role)] if capture else []
+        procs.append(subprocess.Popen(base + ["-logFile", log, "-hh-name", role.capitalize()] + cap + extra,
                                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
     t0 = time.monotonic()
-    if scen in ("solo", "redlight"):
+    if scen in ("solo", "redlight", "opening", "skip"):
         launch("solo", ["-hh-solo"])
     else:
         launch("host", ["-hh-host", "-hh-port", port, "-hh-wait", "2"])
@@ -107,12 +133,13 @@ def main():
     dest = args[args.index("--dest") + 1] if "--dest" in args else "greybox"
     variants = args[args.index("--variants") + 1] if "--variants" in args else ""
     timeout = float(args[args.index("--timeout") + 1]) if "--timeout" in args else 600
+    capture = args[args.index("--capture") + 1] if "--capture" in args else None
     if not os.path.exists(EXE):
         print("missing", EXE, "- run NetBuilder.BuildWindowsSmoke first (or set HH_SMOKE_DIR)"); sys.exit(2)
     os.makedirs(TMP, exist_ok=True)
     results = []
     for scen in scens:
-        try: ok = run(scen, dest, variants, timeout)
+        try: ok = run(scen, dest, variants, timeout, capture)
         except Exception as e:
             print(f"SMOKE {scen}: ERROR {e!r}"); kill_strays("error in " + scen); ok = False
         results.append((scen, ok))

@@ -45,6 +45,10 @@ namespace HollowHours.Net
             if (NetLaunchArgs.Any || !Application.isEditor)
                 Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
             Application.targetFrameRate = 30;
+            // PLAYTEST (wave 3): development builds popped the Development Console over the game on any exception;
+            // players should never see it (errors still go to the log). -hh-console brings it back.
+            if (Debug.isDebugBuild && !Application.isEditor && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-hh-console") < 0)
+                Debug.developerConsoleEnabled = false;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             HudKit.Sans = fontSans; HudKit.Serif = fontSerif; HudKit.ResetFontCache();
             if (catalog != null) { /* referencing the asset loads it; its OnEnable sets SurvivorCatalog.Instance */ }
@@ -61,6 +65,7 @@ namespace HollowHours.Net
             }
             if (NetLaunchArgs.QuitAfter > 0) Invoke(nameof(HardQuit), NetLaunchArgs.QuitAfter);
             if (!string.IsNullOrEmpty(NetLaunchArgs.ShotsDir) && !Application.isBatchMode) StartCoroutine(Shots());
+            Capture.Init();
         }
 
         System.Collections.IEnumerator Shots()

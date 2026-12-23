@@ -68,6 +68,10 @@ namespace HollowHours.Net
 
         /// <summary>Server only: every member's Seals (from the join payload and progress reports).</summary>
         readonly Dictionary<ulong, HashSet<string>> _seals = new Dictionary<ulong, HashSet<string>>();
+        /// <summary>Server only: members who told us (join payload) that they have seen the campaign opening.</summary>
+        readonly HashSet<ulong> _prologueSeen = new HashSet<ulong>();
+
+        public bool ServerHasSeenPrologue(ulong id) => _prologueSeen.Contains(id);
 
         void Awake() { Members = new NetworkList<LobbyMember>(); }
 
@@ -123,6 +127,7 @@ namespace HollowHours.Net
             for (int i = Members.Count - 1; i >= 0; i--)
                 if (Members[i].ClientId == id) Members.RemoveAt(i);
             _seals.Remove(id);
+            _prologueSeen.Remove(id);
             NetLog.Event("lobby", $"member client{id} left (members={Members.Count})");
         }
 
@@ -134,14 +139,34 @@ namespace HollowHours.Net
             int slot = 0;
             while (SlotTaken(slot)) slot++;
             _seals[id] = new HashSet<string>(info.seals ?? Array.Empty<string>());
+            if (info.prologueSeen) _prologueSeen.Add(id); else _prologueSeen.Remove(id);
+            int survivor = FreeSurvivor(info.survivor);
+            if (survivor != info.survivor) NetLog.Event("lobby", $"client{id} asked for survivor {info.survivor} (taken): gets {survivor}");
             Members.Add(new LobbyMember
             {
-                ClientId = id, Name = new FixedString64Bytes(name), Survivor = info.survivor,
+                ClientId = id, Name = new FixedString64Bytes(name), Survivor = survivor,
                 Ready = id == NetworkManager.ServerClientId, Slot = slot,
                 Grace = info.awaiting ? Grace.StartDays : Mathf.Max(0, info.grace),
                 Flags = 0,
             });
             NetLog.Event("lobby", $"member client{id} '{name}' slot={slot} grace={Members[Members.Count - 1].Grace} seals={_seals[id].Count}");
+        }
+
+        /// <summary>PLAYTEST (wave 3): two players who both kept the default were the same person (two Kaitos in one alley).
+        /// Wanted survivor if nobody has it, else the next free one in the catalog (or the wanted one if all are taken).</summary>
+        int FreeSurvivor(int wanted)
+        {
+            var cat = HollowHours.Character.SurvivorCatalog.Load();
+            int n = cat != null ? cat.Count : 0;
+            if (n <= 1) return wanted;
+            for (int k = 0; k < n; k++)
+            {
+                int c = ((wanted + k) % n + n) % n;
+                bool taken = false;
+                foreach (var m in Members) if (m.Survivor == c) { taken = true; break; }
+                if (!taken) return c;
+            }
+            return wanted;
         }
 
         bool SlotTaken(int slot)
@@ -220,6 +245,33 @@ namespace HollowHours.Net
             int i = IndexOf(p.Receive.SenderClientId);
             if (i < 0) return;
             var m = Members[i]; m.Survivor = survivor; Members[i] = m;
+        }
+
+        /// <summary>Any client, at the dawn its survivor was replaced (GAME_DESIGN §5 "a new survivor"): wake as someone else —
+        /// the next survivor in the catalog that nobody else in the group is playing (wraps; same one if the catalog has one).</summary>
+        [Rpc(SendTo.Server)]
+        public void NewSurvivorRpc(RpcParams p = default)
+        {
+            ulong id = p.Receive.SenderClientId;
+            int i = IndexOf(id);
+            if (i < 0) return;
+            var cat = HollowHours.Character.SurvivorCatalog.Load();
+            int n = cat != null ? cat.Count : 0;
+            if (n <= 1) return;
+            var m = Members[i];
+            int pick = m.Survivor;
+            for (int k = 1; k <= n; k++)
+            {
+                int c = (m.Survivor + k) % n;
+                bool taken = false;
+                foreach (var o in Members) if (o.ClientId != id && o.Survivor == c) { taken = true; break; }
+                if (!taken) { pick = c; break; }
+            }
+            if (pick == m.Survivor) pick = (m.Survivor + 1) % n;
+            m.Survivor = pick; Members[i] = m;
+            var pl = PlayerNetSync.ForClient(id);
+            if (pl != null) pl.Survivor.Value = pick;
+            NetLog.Event("loop", $"client{id} wakes as a new survivor: {pick}");
         }
 
         [Rpc(SendTo.Server)]

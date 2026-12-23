@@ -338,7 +338,16 @@ namespace HollowHours.EditorTools
             yield return Seconds(0.4f);
             float yawA = _motor.transform.eulerAngles.y, camYawA = _rig.Yaw;
             float dA = Vector3.Distance(new Vector3(tt.position.x, 0, tt.position.z), new Vector3(_motor.transform.position.x, 0, _motor.transform.position.z));
-            yield return Seconds(2f);
+            // diagnostics (intermittent: 34/60 frames carried in two runs): what are we standing on each frame?
+            int ttAir = 0, ttOn = 0, ttOther = 0; string ttFirstOther = null, ttStart = $"mode {_motor.Mode} grounded {_motor.Grounded} y {_motor.transform.position.y:0.000} plat {(_motor.Platform != null ? _motor.Platform.name : "none")} jumpPending {_motor.JumpPending} inJump {_motor.InJump}";
+            for (int i = 0; i < 60; i++)
+            {
+                yield return Frames(1);
+                if (!_motor.Grounded) ttAir++;
+                else if (_motor.Platform != null && _motor.Platform.IsChildOf(tt)) ttOn++;
+                else { ttOther++; ttFirstOther ??= $"f{i} {(_motor.Platform != null ? _motor.Platform.name : "none")} mode {_motor.Mode} y {_motor.transform.position.y:0.000}"; }
+            }
+            Debug.Log($"[PlayerTest] turntable frames: on {ttOn} air {ttAir} other {ttOther} ({ttFirstOther}); start: {ttStart}");
             float yawB = _motor.transform.eulerAngles.y;
             float dB = Vector3.Distance(new Vector3(tt.position.x, 0, tt.position.z), new Vector3(_motor.transform.position.x, 0, _motor.transform.position.z));
             float turned = Mathf.DeltaAngle(yawA, yawB);
@@ -356,9 +365,16 @@ namespace HollowHours.EditorTools
             _sim.Action = true;
             yield return Frames(1); yield return Frames(1);
             Check(_motor.Mode == MoveMode.Busy && _interactor.IsHolding, "hold puts the motor in Busy");
-            yield return Seconds(0.75f);
-            Shot("tpp_hold_ring");
-            yield return Seconds(0.9f);
+            var holdLog = new System.Text.StringBuilder();
+            for (int i = 0; i < 50; i++)
+            {
+                yield return Frames(1);
+                if (i == 22) Shot("tpp_hold_ring");
+                if (i % 5 == 0 || !_interactor.IsHolding)
+                    holdLog.Append($" f{i}:{(_interactor.IsHolding ? "H" : "-")}{_interactor.HoldProgress:0.00}/{_motor.Mode}/{(InputHub.Instance != null && InputHub.Instance.ActionHeld ? "held" : "up")}/u{lever.Uses}");
+                if (lever.Uses > 0) break;
+            }
+            Debug.Log("[PlayerTest] hold trace:" + holdLog);
             _sim.Action = false;
             yield return Frames(3);
             Check(lever.Uses == 1, $"hold completes Interact (uses {lever.Uses})");
@@ -432,12 +448,14 @@ namespace HollowHours.EditorTools
             yield return Seconds(0.7f);
             Check(_rig.Mode == CameraMode.ThirdPerson, "toggled back to TPP");
             float yaw0 = _rig.Yaw;
+            float savedAccel = hub.touchLookAccel; hub.touchLookAccel = 0f;   // 1:1 first; acceleration is checked below
             Vector2 l0 = new Vector2(W * 0.62f, H * 0.55f);
             hub.InjectTouch(21, TouchPhase.Began, l0); yield return Frames(1);
             hub.InjectTouch(21, TouchPhase.Moved, l0 + new Vector2(100, 0)); yield return Frames(1);
             float expect = 100f * hub.touchDegPerPixelX * (1080f / H);
             Metric("touch_look_100px_deg", _rig.Yaw - yaw0);
             Check(Mathf.Abs((_rig.Yaw - yaw0) - expect) < 1f, $"touch look: 100 px → {expect:0.0}° (got {_rig.Yaw - yaw0:0.0})");
+            hub.touchLookAccel = savedAccel;
             // second finger on the joystick while the look finger is still down
             hub.InjectTouch(22, TouchPhase.Began, j0); yield return Frames(1);
             hub.InjectTouch(22, TouchPhase.Moved, j0 + new Vector2(0, r));
@@ -668,6 +686,229 @@ namespace HollowHours.EditorTools
             CheckFppBody("train");
             yield return Pulse(v => _sim.CameraToggle = v);
             yield return Seconds(0.5f);
+        }
+    
+        // ================================================================ jump / landing feel (wave 3, owner: feel)
+        [UnityTest, Timeout(1200000)]
+        public IEnumerator D_Jump_Land_Feel()
+        {
+            _prefix = "feel_";
+            _fail.Clear();
+            LogAssert.ignoreFailingMessages = true;
+            SaveSettings();
+            PlayerBuilder.BuildTestScene();
+            EditorSceneManager.OpenScene(PlayerBuilder.TestScenePath);
+            yield return new EnterPlayMode();
+            yield return SetupPlay();
+            IEnumerator body = FeelBody();
+            while (true)
+            {
+                bool more;
+                try { more = body.MoveNext(); }
+                catch (Exception e) { _fail.Add("exception: " + e); Debug.LogException(e); break; }
+                if (!more) break;
+                yield return body.Current;
+            }
+            PlayerHaptics.ForceAllow = false;
+            TeardownPlay();
+            WriteMetrics();
+            yield return new ExitPlayMode();
+            RestoreSettings();
+            Assert.IsEmpty(_fail, string.Join("\n", _fail));
+        }
+
+        IEnumerator FeelBody()
+        {
+            var drv = _motor.GetComponent<PlayerAnimatorDriver>();
+            var anim = drv.Animator;
+            int Base(string state) => Animator.StringToHash("Base." + state);
+            bool In(string state) => anim != null && (anim.GetCurrentAnimatorStateInfo(0).fullPathHash == Base(state) ||
+                                                      (anim.IsInTransition(0) && anim.GetNextAnimatorStateInfo(0).fullPathHash == Base(state)));
+            PlayerHaptics.ForceAllow = true;
+
+            // ---- standing jump: crouch anticipation of standJumpDelay, then take-off; the Animator plays JumpStand
+            Teleport(new Vector3(0, 0, 32f), 0f);
+            yield return Seconds(0.5f);
+            int started = 0, launched = 0, fStart = -1, fLaunch = -1;
+            Action<JumpKind> onS = k => { started++; fStart = Time.frameCount; };
+            Action onL = () => { launched++; fLaunch = Time.frameCount; };
+            int lands = 0;
+            Action<LandInfo> onLand = li => lands++;
+            _motor.JumpStarted += onS; _motor.Jumped += onL; _motor.LandedInfo += onLand;
+            float y0 = _motor.transform.position.y, ymax = y0;
+            _sim.Jump = true;
+            bool sawStand = false;
+            for (int i = 0; i < 8; i++) { yield return Frames(1); sawStand |= In("JumpStand"); ymax = Mathf.Max(ymax, _motor.transform.position.y); }
+            _sim.Jump = false;
+            for (int i = 0; i < 40 && !(_motor.Grounded && launched > 0 && i > 6); i++) { yield return Frames(1); ymax = Mathf.Max(ymax, _motor.transform.position.y); }
+            float delay = (fLaunch - fStart) / 30f;
+            Metric("stand_jump_delay", delay); Metric("stand_jump_height", ymax - y0);
+            Check(started == 1 && launched == 1, $"standing jump: one JumpStarted + one Jumped ({started}/{launched})");
+            Check(Mathf.Abs(delay - _motor.standJumpDelay) <= 1.01f / 30f, $"standing jump takes off after the anticipation ({delay:0.000} s vs {_motor.standJumpDelay:0.00})");
+            Check(sawStand, "Animator plays JumpStand for a standing jump");
+            Check(Mathf.Abs((ymax - y0) - _motor.jumpHeight) < 0.08f, $"jump apex ≈ {_motor.jumpHeight} (got {ymax - y0:0.00})");
+            Check(ymax - y0 > 0.42f && ymax - y0 < 0.58f, $"standing jump is a grounded hop, 0.42–0.58 m (got {ymax - y0:0.00})");
+            Check(_motor.LastLand.Kind == LandKind.Soft, $"own standing jump lands Soft (got {_motor.LastLand.Kind}, drop {_motor.LastLand.Drop:0.00})");
+            yield return Seconds(0.4f);
+
+            // ---- running jump: instant take-off, never the heavy/light landing clip, speed kept through the landing
+            Teleport(new Vector3(0, 0, 24f), 0f);
+            yield return Frames(3);
+            _sim.Move = new Vector2(0, 1);
+            yield return Seconds(1.0f);
+            started = launched = 0;
+            _sim.Jump = true; yield return Frames(1);
+            bool instant = launched == 1;
+            yield return Frames(6); _sim.Jump = false;
+            bool sawRun = false, sawLandClip = false; float vBefore = 0f; bool landed = false; int afterLand = 0; float vAfterMin = 99f;
+            for (int i = 0; i < 45; i++)
+            {
+                yield return Frames(1);
+                sawRun |= In("JumpRun") || In("Airborne");
+                if (!_motor.Grounded) vBefore = _motor.PlanarSpeed;
+                else if (launched > 0) { landed = true; }
+                if (landed) { afterLand++; vAfterMin = Mathf.Min(vAfterMin, _motor.PlanarSpeed); sawLandClip |= In("LandLight") || In("LandHeavy"); if (afterLand > 9) break; }
+            }
+            _sim.Move = Vector2.zero;
+            Metric("run_jump_speed_kept", vAfterMin / Mathf.Max(0.01f, vBefore));
+            Check(instant, "moving jump takes off on the press frame (no anticipation)");
+            Check(sawRun, "Animator plays JumpRun/Airborne for a running jump");
+            Check(!sawLandClip, "running jump lands without the light/heavy landing clip");
+            Check(vAfterMin > vBefore * 0.9f, $"running jump keeps its speed through the landing ({vBefore:0.00} -> min {vAfterMin:0.00})");
+            yield return Seconds(0.6f);
+
+            // ---- sprint jump: momentum gives a little more height, and enough flight to clear the Last Train's 2.2 m car gap
+            // with 0.3 m to spare (flat ground, take-off to touch-down)
+            Teleport(new Vector3(-2.5f, 0, 16f), 0f);
+            yield return Frames(3);
+            _sim.Move = new Vector2(0, 1); _sim.Sprint = true;
+            yield return Seconds(1.2f);
+            Vector3 pTake = Vector3.zero, pLand = Vector3.zero; float sy0 = 0f, symax = 0f, sAir = 0f; bool took = false, down = false;
+            Action onTake = () => { took = true; pTake = _motor.transform.position; sy0 = pTake.y; symax = sy0; };
+            _motor.Jumped += onTake;
+            float vSprint = _motor.PlanarSpeed;
+            _sim.Jump = true; yield return Frames(2); _sim.Jump = false;
+            for (int i = 0; i < 45 && !down; i++)
+            {
+                yield return Frames(1);
+                if (!took) continue;
+                symax = Mathf.Max(symax, _motor.transform.position.y);
+                if (!_motor.Grounded) sAir += 1f / 30f; else { down = true; pLand = _motor.transform.position; }
+            }
+            _motor.Jumped -= onTake;
+            _sim.Move = Vector2.zero; _sim.Sprint = false;
+            float sDist = Vector2.Distance(new Vector2(pTake.x, pTake.z), new Vector2(pLand.x, pLand.z));
+            Metric("sprint_jump_speed", vSprint); Metric("sprint_jump_apex", symax - sy0); Metric("sprint_jump_air", sAir); Metric("sprint_jump_distance", sDist);
+            Check(took && down && sDist >= 2.5f, $"sprint jump clears the 2.2 m car gap with ≥ 0.3 m to spare (flight {sDist:0.00} m at {vSprint:0.0} m/s)");
+            Check(symax - sy0 < 0.72f, $"sprint jump stays grounded in height (apex {symax - sy0:0.00} m)");
+            yield return Seconds(0.6f);
+
+            // ---- drops: 1 m ledge -> Light, 2 m stair landing -> Heavy (short slow-down), running off 3 m -> Roll/Heavy
+            int h0 = PlayerHaptics.Count;
+            Teleport(new Vector3(11f, 1.02f, 40.5f), 0f);
+            yield return Frames(3);
+            _sim.Move = new Vector2(0, 0.5f);
+            lands = 0;
+            yield return Until(() => lands > 0 && _motor.Grounded, 3f);
+            _sim.Move = Vector2.zero;
+            Metric("drop1_kind", (int)_motor.LastLand.Kind); Metric("drop1_drop", _motor.LastLand.Drop);
+            Check(_motor.LastLand.Kind == LandKind.Light, $"1 m drop lands Light (got {_motor.LastLand.Kind}, drop {_motor.LastLand.Drop:0.00})");
+            Check(PlayerHaptics.Count > h0, "light landing gives a haptic click");
+            yield return Seconds(0.6f);
+            Teleport(new Vector3(-11f, 2.06f, 41.5f), 0f);
+            yield return Frames(3);
+            _sim.Move = new Vector2(0, 0.45f);
+            lands = 0;
+            yield return Until(() => lands > 0 && _motor.Grounded, 3f);
+            bool heavyClip = false;
+            for (int i = 0; i < 6; i++) { yield return Frames(1); heavyClip |= In("LandHeavy"); }
+            _sim.Move = Vector2.zero;
+            Metric("drop2_kind", (int)_motor.LastLand.Kind); Metric("drop2_drop", _motor.LastLand.Drop);
+            Check(_motor.LastLand.Kind == LandKind.Heavy && heavyClip, $"2 m drop lands Heavy with the heavy clip (got {_motor.LastLand.Kind}, drop {_motor.LastLand.Drop:0.00}, clip {heavyClip})");
+            yield return Seconds(0.8f);
+            Teleport(new Vector3(11f, 3.02f, 47.5f), 0f);
+            yield return Frames(3);
+            _sim.Move = new Vector2(0, 1); _sim.Sprint = true;
+            lands = 0;
+            yield return Until(() => lands > 0 && _motor.Grounded, 3f);
+            float vRoll = _motor.LastLand.PlanarSpeed;
+            yield return Seconds(0.3f);
+            float vRoll2 = _motor.PlanarSpeed;
+            _sim.Move = Vector2.zero; _sim.Sprint = false;
+            Metric("drop3_kind", (int)_motor.LastLand.Kind); Metric("drop3_speed_after_0_3s", vRoll2);
+            if (_motor.RollAvailable)
+                Check(_motor.LastLand.Kind == LandKind.Roll && vRoll2 > 2.5f, $"running off 3 m rolls and keeps moving (kind {_motor.LastLand.Kind}, {vRoll:0.0} -> {vRoll2:0.0} m/s)");
+            else
+                Check(_motor.LastLand.Kind == LandKind.Heavy, $"running off 3 m without a Roll clip lands Heavy (got {_motor.LastLand.Kind})");
+            yield return Seconds(0.8f);
+
+            // ---- feet on the ground: planted feet within a few cm of the floor (flat + stairs), SurvivorIK present
+            Check(drv.IK != null, "SurvivorIK is on the survivor visual");
+            float worst = 0f; int samples = 0;
+            foreach (var (pos, yaw, name) in new[] { (new Vector3(0, 0, 30f), 0f, "flat"), (new Vector3(-11f, 0.85f, 37.35f), 0f, "stairs") })
+            {
+                Teleport(pos, yaw);
+                yield return Seconds(0.8f);
+                // the visible sole (lowest skinned vertex around each foot) against the ground under that foot
+                // sinking: the lowest vertex against the ground right under it; floating: against the highest ground under
+                // the foot (ankle, ball or that vertex) — a shoe tip hanging over a step edge is neither
+                MotionLabTests.SolePoints(anim, out float sl, out float sr, out Vector3 pl, out Vector3 pr);
+                float G(Vector3 at, float fromY)
+                {
+                    float best = float.MaxValue, gy = float.NaN;
+                    foreach (var h in Physics.RaycastAll(new Vector3(at.x, fromY, at.z), Vector3.down, 2f, ~0, QueryTriggerInteraction.Ignore))
+                        if (!h.collider.transform.IsChildOf(_motor.transform) && h.distance < best) { best = h.distance; gy = h.point.y; }
+                    return gy;
+                }
+                foreach (var (b, toeB, sole, at) in new[] { (HumanBodyBones.LeftFoot, HumanBodyBones.LeftToes, sl, pl), (HumanBodyBones.RightFoot, HumanBodyBones.RightToes, sr, pr) })
+                {
+                    if (float.IsNaN(sole)) continue;
+                    float under = G(at, sole + 0.5f);
+                    if (float.IsNaN(under)) continue;
+                    float top = under;
+                    foreach (var bone in new[] { anim.GetBoneTransform(b), anim.GetBoneTransform(toeB) })
+                        if (bone != null) { float g = G(bone.position, sole + 0.5f); if (!float.IsNaN(g)) top = Mathf.Max(top, g); }
+                    float gap = sole < under ? sole - under : sole - top; samples++;
+                    Metric($"idle_sole_gap_{name}_{b}", gap);
+                    worst = Mathf.Max(worst, Mathf.Abs(gap));
+                }
+            }
+            Metric("idle_sole_gap_worst", worst);
+            Check(samples > 0 && worst < 0.03f, $"idle soles rest on the floor on flat ground and stairs (worst {worst * 100f:0.0} cm off)");
+
+            // ---- touch look acceleration: a fast flick turns further than the same distance dragged slowly
+            var hub = InputHub.Instance;
+            float yawA = _rig.Yaw;
+            Vector2 l0 = new Vector2(W * 0.62f, H * 0.55f);
+            hub.InjectTouch(41, TouchPhase.Began, l0); yield return Frames(1);
+            for (int i = 1; i <= 10; i++) { hub.InjectTouch(41, TouchPhase.Moved, l0 + new Vector2(10 * i, 0)); yield return Frames(1); }
+            hub.InjectTouch(41, TouchPhase.Ended, l0 + new Vector2(100, 0)); yield return Frames(1);
+            float slow = _rig.Yaw - yawA; yawA = _rig.Yaw;
+            hub.InjectTouch(42, TouchPhase.Began, l0); yield return Frames(1);
+            hub.InjectTouch(42, TouchPhase.Moved, l0 + new Vector2(100, 0)); yield return Frames(1);
+            hub.InjectTouch(42, TouchPhase.Ended, l0 + new Vector2(100, 0)); yield return Frames(1);
+            float fast = _rig.Yaw - yawA;
+            Metric("touch_look_slow_100px", slow); Metric("touch_look_fast_100px", fast);
+            Check(fast >= slow - 0.01f && fast <= slow * (1f + hub.touchLookAccel) + 0.5f, $"touch look acceleration bounded (slow {slow:0.0}°, flick {fast:0.0}°)");
+
+            // ---- sprint widens the FOV a little
+            Teleport(new Vector3(-2.5f, 0, 24f), 0f);
+            yield return Frames(3);
+            float fov0 = _rig.MainCamera.fieldOfView;
+            _sim.Move = new Vector2(0, 1); _sim.Sprint = true;
+            yield return Seconds(1.4f);
+            float fov1 = _rig.MainCamera.fieldOfView;
+            _sim.Move = Vector2.zero; _sim.Sprint = false;
+            Metric("sprint_fov_kick", fov1 - fov0);
+            Check(fov1 - fov0 > 2f && fov1 - fov0 < 8f, $"sprint FOV kick 2–8° (got {fov1 - fov0:0.0})");
+            _motor.JumpStarted -= onS; _motor.Jumped -= onL; _motor.LandedInfo -= onLand;
+            yield return Seconds(0.5f);
+        }
+
+        IEnumerator Until(Func<bool> cond, float maxSeconds)
+        {
+            int n = Mathf.RoundToInt(maxSeconds * 30f);
+            for (int i = 0; i < n && !cond(); i++) yield return Frames(1);
         }
     }
 }

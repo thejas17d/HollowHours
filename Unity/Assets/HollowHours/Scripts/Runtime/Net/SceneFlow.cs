@@ -77,11 +77,32 @@ namespace HollowHours.Net
             var nm = NetworkManager.Singleton;
             if (nm == null || !nm.IsServer) return;
             if (string.IsNullOrEmpty(scene)) { NetLog.Warn("ServerLoad: no scene"); return; }
+            // PLAYTEST P0: a Single load makes NGO unload every additive scene, including the Title's alley backdrop. If that
+            // backdrop is still loading (a fast "Begin the night" on a phone), NGO throws inside SetAsyncOperation and the game
+            // stays on the Title forever. Wait for the backdrop to finish, then load.
+            if (TitleScreen.LoadingBackdrop && SystemsRoot.Instance != null)
+            {
+                if (_deferred == null) SystemsRoot.Instance.StartCoroutine(LoadAfterBackdrop());
+                _deferred = scene;
+                NetLog.Event("scene", $"'{scene}' waits for the Title backdrop to finish loading");
+                return;
+            }
             NetLog.Event("scene", $"server loading '{scene}'");
             LoadSerial++;
             if (NetSession.Instance != null) NetSession.Instance.InGame.Value = scene != Title;
             var status = nm.SceneManager.LoadScene(scene, LoadSceneMode.Single);
             if (status != SceneEventProgressStatus.Started) NetLog.Warn($"LoadScene {scene}: {status}");
+        }
+
+        static string _deferred;
+
+        static System.Collections.IEnumerator LoadAfterBackdrop()
+        {
+            float t = 0f;
+            while (TitleScreen.LoadingBackdrop && t < 30f) { t += Time.unscaledDeltaTime; yield return null; }
+            yield return null; // let the Title finish its post-load fix-ups first
+            var s = _deferred; _deferred = null;
+            if (!string.IsNullOrEmpty(s)) ServerLoad(s);
         }
 
         public static void ServerReloadActive() => ServerLoad(SceneManager.GetActiveScene().name);

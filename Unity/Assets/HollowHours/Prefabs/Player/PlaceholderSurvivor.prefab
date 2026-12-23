@@ -244,6 +244,8 @@ MonoBehaviour:
   - {fileID: 1716811408269470628}
   - {fileID: 2675201526431327866}
   height: 1.75
+  idleFidgets: 1
+  fidgetInterval: {x: 9, y: 18}
 --- !u!1 &4024307096643751169
 GameObject:
   m_ObjectHideFlags: 0

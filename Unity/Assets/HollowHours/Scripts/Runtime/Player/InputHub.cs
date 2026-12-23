@@ -53,10 +53,18 @@ namespace HollowHours.Player
         [Range(0.3f, 0.6f)] public float joystickZone = 0.48f;
         [Tooltip("Touch look: degrees per reference pixel (1080 p) at sensitivity 1.")]
         public float touchDegPerPixelX = 0.16f, touchDegPerPixelY = 0.12f;
+        [Tooltip("Touch look acceleration: fast swipes turn up to (1 + this) times further; slow drags stay 1:1 for aiming.")]
+        [Range(0f, 1f)] public float touchLookAccel = 0.35f;
+        [Tooltip("Finger speed (reference px/s) where acceleration starts / is full.")]
+        public Vector2 touchAccelSpeeds = new Vector2(700f, 2600f);
+        [Tooltip("Haptic tick on HUD button presses and when push-to-sprint engages (touch only).")]
+        public bool hapticsOnButtons = true;
 
         [Header("Mouse / pad")]
         public float mouseDegPerCount = 0.085f;
         public float padYawSpeed = 210f, padPitchSpeed = 140f;
+        [Tooltip("Pad: holding the right stick fully sideways ramps yaw up to this multiple (fast turn-around), over padTurnBoostTime.")]
+        public float padTurnBoost = 1.7f, padTurnBoostDelay = 0.25f, padTurnBoostTime = 0.35f;
         public bool lockCursorOnPC = true;
 
         // ---------------------------------------------------------------- public state (contract)
@@ -67,6 +75,8 @@ namespace HollowHours.Player
         /// <summary>Crouch toggle state. The motor clears it when it stands the player up (sprint, jump, downed).</summary>
         public bool Crouch { get; set; }
         public bool JumpPressed { get; private set; }
+        /// <summary>Jump button / key still down (variable jump height: early release = lower jump).</summary>
+        public bool JumpHeld { get; private set; }
         public bool ActionHeld { get; private set; }
         public bool ActionPressed { get; private set; }
         // ---------------------------------------------------------------- extras
@@ -112,6 +122,7 @@ namespace HollowHours.Player
         int _moveFinger = NoFinger, _lookFinger = NoFinger;
         Vector2 _lookLastPx, _lookAccumPx;
         float _rimTime;
+        float _padBoostT;
         SimulatedInput _prevSim = new SimulatedInput();
         bool _simWasActive;
 
@@ -155,7 +166,7 @@ namespace HollowHours.Player
         void ClearOutputs()
         {
             Move = Vector2.zero; LookDelta = Vector2.zero; Sprint = false;
-            JumpPressed = ActionPressed = ActionHeld = ActionReleased = CameraTogglePressed = PausePressed = false;
+            JumpPressed = JumpHeld = ActionPressed = ActionHeld = ActionReleased = CameraTogglePressed = PausePressed = false;
             JoystickValue = Vector2.zero; JoystickSprinting = false;
         }
 
@@ -186,6 +197,7 @@ namespace HollowHours.Player
                 Sprint = s.Sprint;
                 if (s.CrouchHeld && !_prevSim.CrouchHeld) Crouch = !Crouch;
                 JumpPressed = s.Jump && !_prevSim.Jump;
+                JumpHeld = s.Jump;
                 ActionPressed = s.Action && !_prevSim.Action;
                 ActionReleased = !s.Action && _prevSim.Action;
                 ActionHeld = s.Action;
@@ -220,6 +232,7 @@ namespace HollowHours.Player
             // ---------------- touch
             ApplyTouchOutputs(dt, additive: false);
             bool jump = _buttonPressedEdge[(int)TouchButton.Jump];
+            bool jumpHeld = _buttonFinger[(int)TouchButton.Jump] != NoFinger;
             bool actPressed = _buttonPressedEdge[(int)TouchButton.Action];
             bool actHeld = _buttonFinger[(int)TouchButton.Action] != NoFinger;
             bool actReleased = _buttonReleasedEdge[(int)TouchButton.Action];
@@ -245,6 +258,7 @@ namespace HollowHours.Player
                 if (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed) sprint = true;
                 if (kb.cKey.wasPressedThisFrame || kb.leftCtrlKey.wasPressedThisFrame) { Crouch = !Crouch; Scheme = InputScheme.KeyboardMouse; }
                 if (kb.spaceKey.wasPressedThisFrame) { jump = true; Scheme = InputScheme.KeyboardMouse; }
+                if (kb.spaceKey.isPressed) jumpHeld = true;
                 if (kb.eKey.wasPressedThisFrame || kb.fKey.wasPressedThisFrame) { actPressed = true; Scheme = InputScheme.KeyboardMouse; }
                 if (kb.eKey.isPressed || kb.fKey.isPressed) actHeld = true;
                 if (kb.eKey.wasReleasedThisFrame || kb.fKey.wasReleasedThisFrame) actReleased = true;
@@ -270,12 +284,17 @@ namespace HollowHours.Player
                 if (rs.sqrMagnitude > 0.02f)
                 {
                     var c = Remap(rs);
+                    // fast turn-around: full sideways deflection held for a moment ramps the yaw rate up
+                    _padBoostT = Mathf.Abs(c.x) > 0.92f ? _padBoostT + Time.unscaledDeltaTime : 0f;
+                    float boost = 1f + (padTurnBoost - 1f) * Mathf.SmoothStep(0f, 1f, (_padBoostT - padTurnBoostDelay) / Mathf.Max(0.01f, padTurnBoostTime));
                     c = new Vector2(Mathf.Sign(c.x) * c.x * c.x, Mathf.Sign(c.y) * c.y * c.y); // fine aim near centre
-                    look += new Vector2(c.x * padYawSpeed, c.y * padPitchSpeed * inv) * sens * Time.deltaTime;
+                    look += new Vector2(c.x * padYawSpeed * boost, c.y * padPitchSpeed * inv) * sens * Time.deltaTime;
                     Scheme = InputScheme.Gamepad;
                 }
+                else _padBoostT = 0f;
                 if (pad.leftStickButton.isPressed || pad.leftTrigger.ReadValue() > 0.5f) sprint = true;
                 if (pad.buttonSouth.wasPressedThisFrame) jump = true;
+                if (pad.buttonSouth.isPressed) jumpHeld = true;
                 if (pad.buttonEast.wasPressedThisFrame) Crouch = !Crouch;
                 if (pad.buttonWest.wasPressedThisFrame) actPressed = true;
                 if (pad.buttonWest.isPressed) actHeld = true;
@@ -287,6 +306,7 @@ namespace HollowHours.Player
             LookDelta = look;
             Sprint = sprint && Move.sqrMagnitude > 0.04f;
             JumpPressed = jump;
+            JumpHeld = jumpHeld || jump;
             ActionPressed = actPressed;
             ActionHeld = actHeld;
             ActionReleased = actReleased;
@@ -350,7 +370,12 @@ namespace HollowHours.Player
             {
                 // buttons first (they sit on top of both zones)
                 int b = HitButton(p);
-                if (b >= 0 && _buttonFinger[b] == NoFinger) { _buttonFinger[b] = id; _buttonPressedEdge[b] = true; return; }
+                if (b >= 0 && _buttonFinger[b] == NoFinger)
+                {
+                    _buttonFinger[b] = id; _buttonPressedEdge[b] = true;
+                    if (hapticsOnButtons && b != (int)TouchButton.Pause) PlayerHaptics.Play(HapticKind.Tick);
+                    return;
+                }
                 if (p.x < ScreenW * joystickZone && _moveFinger == NoFinger)
                 {
                     _moveFinger = id;
@@ -403,6 +428,7 @@ namespace HollowHours.Player
                 {
                     _rimTime = m >= sprintEnter ? _rimTime + dt : 0f;
                     JoystickSprinting = _rimTime >= sprintDelay;
+                    if (JoystickSprinting && hapticsOnButtons) PlayerHaptics.Play(HapticKind.Tick);
                 }
             }
             Vector2 look = Vector2.zero;
@@ -410,7 +436,10 @@ namespace HollowHours.Player
             {
                 float k = 1f / PxPerRef; // reference pixels
                 float sens = GameSettings.LookSensitivity; float inv = GameSettings.InvertY ? -1f : 1f;
-                look = new Vector2(_lookAccumPx.x * touchDegPerPixelX, _lookAccumPx.y * touchDegPerPixelY * inv) * k * sens;
+                // acceleration: a quick flick turns further, slow precise drags stay exactly 1:1
+                float fingerSpeed = _lookAccumPx.magnitude * k / Mathf.Max(1e-3f, dt);
+                float accel = 1f + touchLookAccel * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(touchAccelSpeeds.x, touchAccelSpeeds.y, fingerSpeed));
+                look = new Vector2(_lookAccumPx.x * touchDegPerPixelX, _lookAccumPx.y * touchDegPerPixelY * inv) * k * sens * accel;
                 _lookAccumPx = Vector2.zero;
             }
             if (additive)
@@ -419,6 +448,7 @@ namespace HollowHours.Player
                 LookDelta += look;
                 if (JoystickSprinting) Sprint = true;
                 if (_buttonPressedEdge[(int)TouchButton.Jump]) JumpPressed = true;
+                if (_buttonFinger[(int)TouchButton.Jump] != NoFinger) JumpHeld = true;
                 if (_buttonPressedEdge[(int)TouchButton.Action]) ActionPressed = true;
                 if (_buttonFinger[(int)TouchButton.Action] != NoFinger) ActionHeld = true;
                 if (_buttonReleasedEdge[(int)TouchButton.Action]) ActionReleased = true;

@@ -59,7 +59,7 @@ namespace HollowHours.Net
         IEnumerator HubRun(Campaign c)
         {
             Log($"hub: loop running (phase {c.P}, day {c.Day.Value}, grace {Grace.Days})");
-            bool voted = false, skipped = false, begun = false;
+            bool voted = false, skipped = false, begun = false, prologueDone = false;
             var nm = NetworkManager.Singleton;
             float t = 0;
             while (t < 600f)
@@ -67,6 +67,12 @@ namespace HollowHours.Net
                 t += Time.deltaTime;
                 if (c == null || !c.IsSpawned) yield break;
                 var p = c.P;
+                if (p == LoopPhase.Prologue && !prologueDone)
+                {
+                    prologueDone = true;
+                    yield return PrologueRun(c);
+                    continue;
+                }
                 // count each new day once, even if this bot only woke up after the Dawn card (slow client scene load)
                 if (p != LoopPhase.Idle && c.Day.Value > 0 && c.Day.Value != s_lastDawnDay)
                 {
@@ -76,12 +82,15 @@ namespace HollowHours.Net
                     if (s_dawnsSeen >= NetLaunchArgs.Nights + 1)
                     {
                         Log($"LOOP RESULT nights={NetLaunchArgs.Nights} day={c.Day.Value} grace={Grace.Days} seals={Seals.Count} lost={SaveSystem.Data.survivorsLost}");
-                        yield return new WaitForSeconds(nm != null && nm.IsHost ? 6f : 2f);
+                        // story runs: stay for the dawn broadcast and the chapter card (~18 s after dawn)
+                        bool story = string.Equals(NetLaunchArgs.Prologue, "play", System.StringComparison.OrdinalIgnoreCase);
+                        yield return new WaitForSeconds(story ? 16f : nm != null && nm.IsHost ? 6f : 2f);
                         Quit(0);
                         yield break;
                     }
                 }
-                if (p == LoopPhase.Day && !skipped && c.LocalIsHost)
+                // story runs let the day run (the chapter card goes up 4.8 s into it)
+                if (p == LoopPhase.Day && !skipped && c.LocalIsHost && !string.Equals(NetLaunchArgs.Prologue, "play", System.StringComparison.OrdinalIgnoreCase))
                 {
                     skipped = true;
                     yield return new WaitForSeconds(1.5f);
@@ -116,6 +125,81 @@ namespace HollowHours.Net
         }
 
         void Log(string m) => NetLog.Event("bot", $"client{(_me != null ? _me.OwnerClientId : 0)} {m}");
+
+        // ================================================================== the campaign opening (Story)
+        /// <summary>Play the opening like a new player: wait through the cinematic, look around, switch the camera, walk to the
+        /// phone and read it, run on, get low when the torch comes on, listen to the broadcast. -hh-skip-at &lt;beat&gt;: the host
+        /// skips when that beat starts.</summary>
+        IEnumerator PrologueRun(Campaign c)
+        {
+            var d = HollowHours.Story.StoryDirector.Instance;
+            Log($"prologue: running (beat {(d != null ? d.Beat.Value.ToString() : "none")})");
+            bool looked = false, phone = false, crouched = false, skipped = false;
+            var nm = NetworkManager.Singleton;
+            while (c != null && c.IsSpawned && c.P == LoopPhase.Prologue && d != null)
+            {
+                var b = d.Beat.Value;
+                if (!skipped && nm != null && nm.IsHost && !string.IsNullOrEmpty(NetLaunchArgs.SkipAt) && string.Equals(NetLaunchArgs.SkipAt, b.ToString(), System.StringComparison.OrdinalIgnoreCase))
+                {
+                    skipped = true;
+                    yield return new WaitForSeconds(1.5f);
+                    Log($"prologue: host skips at {b}");
+                    d.RequestSkip();
+                }
+                if (b == HollowHours.Story.StoryBeat.Explore && !looked && _sim != null)
+                {
+                    looked = true;
+                    yield return new WaitForSeconds(1.2f);
+                    for (int i = 0; i < 40; i++) { _sim.LookDelta = new Vector2(i < 20 ? 4f : -4f, 0f); yield return null; }
+                    _sim.LookDelta = Vector2.zero;
+                    _sim.CameraToggle = true; yield return null; _sim.CameraToggle = false;
+                    yield return new WaitForSeconds(1.5f);
+                    _sim.CameraToggle = true; yield return null; _sim.CameraToggle = false;
+                    Log("prologue: looked around, switched the camera twice");
+                }
+                if (b == HollowHours.Story.StoryBeat.Explore && !phone && HollowHours.Story.StoryStage.Instance != null)
+                {
+                    phone = true;
+                    var stage = HollowHours.Story.StoryStage.Instance;
+                    yield return HubWalkTo(stage.PhonePosition, Sprint, 1.0f, 20f);
+                    var ph = FindAnyObjectByType<HollowHours.Story.StoryPhone>();
+                    if (ph != null && ph.CanInteract(gameObject)) { ph.Interact(gameObject); Log($"prologue: read the phone at {Flat(ph.transform.position - transform.position):0.0} m"); }
+                    else Log("prologue: could not read the phone");
+                    yield return new WaitForSeconds(3f);
+                    var sp = HollowHours.Story.StoryStage.SpawnFrame(out var fwd);
+                    yield return HubWalkTo(sp + fwd * 11f + Vector3.Cross(Vector3.up, fwd) * (0.6f * _me.Slot.Value - 0.6f), Walk, 0.6f, 15f);
+                }
+                if (b == HollowHours.Story.StoryBeat.Watcher && !crouched && _sim != null)
+                {
+                    crouched = true;
+                    yield return new WaitForSeconds(2.5f);
+                    _sim.CrouchHeld = true; yield return null; _sim.CrouchHeld = false;
+                    Log($"prologue: crouched (crouching={(_motor != null && _motor.Crouching)})");
+                    yield return new WaitForSeconds(8f);
+                    _sim.CrouchHeld = true; yield return null; _sim.CrouchHeld = false;
+                }
+                yield return null;
+            }
+            Move(Vector3.zero);
+            Log($"prologue: over (phase {(c != null ? c.P.ToString() : "-")})");
+        }
+
+        /// <summary>Straight-line walk in the hub (no train axis), stops when blocked.</summary>
+        IEnumerator HubWalkTo(Vector3 target, float speed, float stop, float timeout)
+        {
+            float t = 0, stuckT = 0;
+            var last = transform.position;
+            while (t < timeout && _vit != null && _vit.IsAlive)
+            {
+                var d = target - transform.position; d.y = 0f;
+                if (d.magnitude < stop) break;
+                Move(d.normalized * speed);
+                t += Time.deltaTime; stuckT += Time.deltaTime;
+                if (stuckT > 1f) { stuckT = 0f; if ((transform.position - last).magnitude < 0.08f) break; last = transform.position; }
+                yield return null;
+            }
+            Move(Vector3.zero);
+        }
 
         // ================================================================== scripts
         IEnumerator FreeRoam()
@@ -347,25 +431,20 @@ namespace HollowHours.Net
         Vector3 OnLine(float trainZ) => _trial.CarPoint(1, 0f) + _trial.Forward * trainZ;
 
         // Player API present: drive the real input path (InputHub.Simulation) so PlayerMotor moves the body like a thumbstick would.
-        object _sim; Component _motor;
-        System.Reflection.FieldInfo _simMove, _simSprint, _hubSim;
-        System.Reflection.PropertyInfo _viewYaw;
+        HollowHours.Player.SimulatedInput _sim;
+        HollowHours.Player.PlayerMotor _motor;
 
         void SetupSimulation()
         {
-            if (_dev != null || PlayerTypes.Motor == null || PlayerTypes.InputHub == null) return;
-            var simT = Refl.T("HollowHours.Player.SimulatedInput");
-            _hubSim = PlayerTypes.InputHub.GetField("Simulation", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-            _motor = GetComponent(PlayerTypes.Motor);
-            if (simT == null || _hubSim == null || _motor == null) return;
-            _sim = System.Activator.CreateInstance(simT);
-            _simMove = simT.GetField("Move"); _simSprint = simT.GetField("Sprint");
-            _viewYaw = PlayerTypes.Motor.GetProperty("ViewYaw");
-            _hubSim.SetValue(null, _sim);
+            if (_dev != null) return;
+            _motor = GetComponent<HollowHours.Player.PlayerMotor>();
+            if (_motor == null) return;
+            _sim = new HollowHours.Player.SimulatedInput();
+            HollowHours.Player.InputHub.Simulation = _sim;
             Log("driving the player through InputHub.Simulation");
         }
 
-        void OnDestroy() { if (_hubSim != null && _hubSim.GetValue(null) == _sim) _hubSim.SetValue(null, null); }
+        void OnDestroy() { if (_sim != null && HollowHours.Player.InputHub.Simulation == _sim) HollowHours.Player.InputHub.Simulation = null; }
 
         void Move(Vector3 v)
         {
@@ -375,12 +454,12 @@ namespace HollowHours.Net
                 Vector2 m = Vector2.zero;
                 if (v.sqrMagnitude > 0.0001f)
                 {
-                    float yaw = _viewYaw != null ? (float)_viewYaw.GetValue(_motor) : 0f;
+                    float yaw = _motor != null ? _motor.ViewYaw : 0f;
                     var local = Quaternion.Inverse(Quaternion.Euler(0f, yaw, 0f)) * v.normalized;
                     m = new Vector2(local.x, local.z);
                 }
-                _simMove.SetValue(_sim, m);
-                _simSprint.SetValue(_sim, v.magnitude > Walk + 0.1f);
+                _sim.Move = m;
+                _sim.Sprint = v.magnitude > Walk + 0.1f;
                 return;
             }
             if (_cc != null && _cc.enabled && v.sqrMagnitude > 0f)

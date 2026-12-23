@@ -47,12 +47,13 @@ Material:
     - _AlphaToMask: 0
     - _BumpScale: 1
     - _CavityStrength: 0.6
-    - _Cull: 2
+    - _Cull: 0
     - _Cutoff: 0.5
     - _DetailNormalScale: 0.35
     - _DetailTiling: 24
     - _EyeGlint: 0
     - _FlushStrength: 0.6
+    - _HairEdgeFade: 0
     - _HairExpPrimary: 160
     - _HairExpSecondary: 28
     - _HairShiftPrimary: 0.08

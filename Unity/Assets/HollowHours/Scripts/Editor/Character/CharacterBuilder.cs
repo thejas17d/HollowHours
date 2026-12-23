@@ -49,7 +49,7 @@ namespace HollowHours.EditorTools
         const string ScenePath = HH + "/Scenes/CityTest_Alley01.unity";
         const string ShaderName = "HollowHours/Character";
         const string PoreTexPath = SharedArt + "/HH_SkinPores_N.png";
-        const string ImportSig = "hh-character-v8";   // bump to force re-applying import settings
+        const string ImportSig = "hh-character-v9";   // bump to force re-applying import settings
 
         // ------------------------------------------------------------------------------------------ data
         [Serializable]
@@ -363,14 +363,14 @@ namespace HollowHours.EditorTools
             skin.SetTexture("_BaseMap", Tex(s, "Skin_Albedo"));
             skin.SetTexture("_MaskMap", Tex(s, "Skin_Mask"));
             skin.SetColor("_BaseColor", SkinTint(s.facts.id));
-            skin.SetColor("_FlushColor", new Color(0.86f, 0.42f, 0.38f, 1f));
-            skin.SetFloat("_FlushStrength", 0.55f);
+            skin.SetColor("_FlushColor", new Color(0.84f, 0.50f, 0.46f, 1f));   // wave 3: less lipstick-red
+            skin.SetFloat("_FlushStrength", 0.42f);
             skin.SetFloat("_Smoothness", 0.8f);   // x mask A (0.42-0.62, lips +0.2): satin, not wet-plastic
             skin.SetFloat("_OcclusionStrength", 1f);
             SetToggle(skin, "_UseNormalMap", "_NORMALMAP", false);
             SetToggle(skin, "_UseDetail", "_DETAIL", pores != null);
             skin.SetTexture("_DetailNormalMap", pores);
-            skin.SetFloat("_DetailNormalScale", 0.45f);
+            skin.SetFloat("_DetailNormalScale", 0.7f);   // pass 2: pores read at close-up (0.45 = wax)
             skin.SetFloat("_DetailTiling", 34f);
             skin.SetColor("_SSSColor", new Color(0.92f, 0.36f, 0.22f, 1f));
             skin.SetFloat("_ScatterWidth", 0.55f);
@@ -395,7 +395,7 @@ namespace HollowHours.EditorTools
             cloth.SetFloat("_SheenStrength", 0.3f);
             cloth.SetFloat("_WetResponse", 0.5f);
             cloth.SetFloat("_WetDarken", 0.35f);
-            cloth.SetFloat("_Cull", (float)CullMode.Back);
+            cloth.SetFloat("_Cull", (float)CullMode.Off);   // w13: two-sided - collar/lapel insides rendered as see-through shards
             cloth.renderQueue = (int)RenderQueue.Geometry;
 
             var face = s.face = LoadOrCreateMaterial(id + "_Face", shader);
@@ -408,7 +408,8 @@ namespace HollowHours.EditorTools
             face.SetFloat("_Smoothness", 1f);
             face.SetFloat("_SheenStrength", 0f);
             face.SetFloat("_WetResponse", 0f);
-            face.SetFloat("_EyeGlint", 1.8f);
+            face.SetFloat("_EyeGlint", 1.1f);   // w12: 1.8 read as glowing dots at close-up
+            face.SetFloat("_HairVertexColor", 1f);   // pass 2: eyelid shadow baked in vertex R of the eyeballs
             SetCutout(face, 0.4f, true, true);
 
             var hair = s.hair = LoadOrCreateMaterial(id + "_Hair", shader);
@@ -423,9 +424,10 @@ namespace HollowHours.EditorTools
             // strand cards (Kaito, Ren): V runs root -> tip; MakeHuman hair: highlight band round the head (UVs not strand-aligned)
             hair.SetFloat("_HairStrandAxis", s.facts.hair_cards ? 0f : 2f);
             hair.SetFloat("_HairVertexColor", s.facts.lod1_tris > 0 ? 1f : 0f);   // wave-2 exports carry root occlusion + hairline fade
+            hair.SetFloat("_HairEdgeFade", s.facts.hair_cards ? 0f : 3.5f);   // sheet hair (Mio, Saki): no edge-on lines across the face
             hair.SetFloat("_OcclusionStrength", 0.85f);
             hair.SetColor("_HairSpecColor", new Color(0.78f, 0.74f, 0.70f, 1f));
-            hair.SetFloat("_HairSpecStrength", 0.22f);
+            hair.SetFloat("_HairSpecStrength", 0.34f);   // black hair reads by its sheen at night
             hair.SetFloat("_HairExpPrimary", 90f);
             hair.SetFloat("_HairExpSecondary", 18f);
             hair.SetFloat("_WetResponse", 0.6f);
@@ -445,6 +447,7 @@ namespace HollowHours.EditorTools
             {
                 { "Hips", "pelvis" }, { "Spine", "spine_01" }, { "Chest", "spine_02" }, { "UpperChest", "spine_03" },
                 { "Neck", "neck_01" }, { "Head", head },
+                { "LeftEye", "eye_l" }, { "RightEye", "eye_r" },   // survivors (wave 3): skipped where the rig has none
             };
             string[] ue = { "thumb", "index", "middle", "ring", "pinky" };
             foreach (var (side, s) in new[] { ("Left", "l"), ("Right", "r") })
@@ -597,7 +600,9 @@ namespace HollowHours.EditorTools
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(s.fbx);
             var hd = MakeHumanDescription(model, UnrealMap("head", true), out int mapped);
             mi.globalScale = 1f; mi.useFileScale = true;
-            mi.importBlendShapes = false; mi.importVisibility = false; mi.importCameras = false; mi.importLights = false;
+            mi.importBlendShapes = true;   // facial blend shapes on "Head" (CharacterFace)
+            mi.importBlendShapeNormals = ModelImporterNormals.None;
+            mi.importVisibility = false; mi.importCameras = false; mi.importLights = false;
             mi.meshCompression = ModelImporterMeshCompression.Off;
             mi.isReadable = false;
             mi.importNormals = ModelImporterNormals.Import;
@@ -695,12 +700,13 @@ namespace HollowHours.EditorTools
                 }
             }
 
-            foreach (var file in UalClips.Select(c => c.file).Distinct())
+            var ualAll = UalClips.Concat(SurvivorControllerBuilder.ExtraUalClips.Where(e => !UalClips.Any(u => u.name == e.name))).ToArray();
+            foreach (var file in ualAll.Select(c => c.file).Distinct())
             {
                 string path = $"{AnimArt}/UAL/{file}.fbx";
                 var mi = AssetImporter.GetAtPath(path) as ModelImporter;
                 if (mi == null) { Debug.LogWarning("[Character] missing " + path); continue; }
-                var want = UalClips.Where(c => c.file == file).ToArray();
+                var want = ualAll.Where(c => c.file == file).ToArray();
                 // UAL rest pose is a clean T-pose: no upright pass (it turned the reference 180°); the take list is part of the signature
                 string sig = FileSig(path) + ":as-authored:" + string.Join(",", want.Select(w => w.name));
                 if (mi.userData != sig)
@@ -856,205 +862,16 @@ namespace HollowHours.EditorTools
             foreach (var o in AssetDatabase.LoadAllAssetsAtPath(ControllerPath))
                 if (o != null && !(o is AnimatorController)) Object.DestroyImmediate(o, true);
 
-            // contract parameters (docs/ARCHITECTURE.md) + three optional extras (Tension, Fidget, WakeUp)
-            ctrl.AddParameter("Speed", AnimatorControllerParameterType.Float);
-            ctrl.AddParameter("MoveX", AnimatorControllerParameterType.Float);
-            ctrl.AddParameter("MoveZ", AnimatorControllerParameterType.Float);
-            ctrl.AddParameter("Grounded", AnimatorControllerParameterType.Bool);
-            ctrl.AddParameter("VerticalSpeed", AnimatorControllerParameterType.Float);
-            ctrl.AddParameter("Crouch", AnimatorControllerParameterType.Bool);
-            ctrl.AddParameter("Jump", AnimatorControllerParameterType.Trigger);
-            ctrl.AddParameter("Downed", AnimatorControllerParameterType.Bool);
-            ctrl.AddParameter("Dead", AnimatorControllerParameterType.Bool);
-            ctrl.AddParameter("Reviving", AnimatorControllerParameterType.Bool);
-            ctrl.AddParameter("Interact", AnimatorControllerParameterType.Trigger);
-            ctrl.AddParameter("InteractType", AnimatorControllerParameterType.Int);
-            ctrl.AddParameter("TurnSpeed", AnimatorControllerParameterType.Float);
-            ctrl.AddParameter("Tension", AnimatorControllerParameterType.Float);
-            ctrl.AddParameter("Fidget", AnimatorControllerParameterType.Trigger);
-            ctrl.AddParameter("WakeUp", AnimatorControllerParameterType.Trigger);
-            ctrl.AddParameter("HandGrip", AnimatorControllerParameterType.Float);   // driven by CharacterVisuals (0 relaxed, 1 grip)
-            var ps = ctrl.parameters;
-            foreach (var p in ps) if (p.name == "Grounded") p.defaultBool = true;
-            ctrl.parameters = ps;
-
-            ctrl.AddLayer("Base");
-            ctrl.AddLayer("UpperBody");
-            ctrl.AddLayer("Action");
-            ctrl.AddLayer("Hands");
-            var layers = ctrl.layers;
-            layers[0].defaultWeight = 1f;
-            layers[1].defaultWeight = 1f; layers[1].avatarMask = upperMask; layers[1].blendingMode = AnimatorLayerBlendingMode.Override;
-            layers[2].defaultWeight = 1f; layers[2].blendingMode = AnimatorLayerBlendingMode.Override;
-            layers[3].defaultWeight = 1f; layers[3].avatarMask = MakeFingersMask(); layers[3].blendingMode = AnimatorLayerBlendingMode.Override;
-            ctrl.layers = layers;
-
             var log = new StringBuilder("[Character] blend tree speeds (m/s, time scale):");
-            BuildBaseLayer(ctrl, log);
-            BuildUpperLayer(ctrl);
-            BuildActionLayer(ctrl);
-            BuildSurvivorHandsLayer(ctrl, 3);
+            // wave 3: the state machine (parameters, layers, states) belongs to feel's SurvivorControllerBuilder; this
+            // builder only provides the clips, the time-scale fits, the masks and the fingers layer
+            SurvivorControllerBuilder.Build(ctrl, upperMask, MakeFingersMask(),
+                n => Clips.TryGetValue(n, out var c) ? c : null, (n, target, maxTs) => Fit(n, target, maxTs),
+                BuildSurvivorHandsLayer, log);
             EditorUtility.SetDirty(ctrl);
             AssetDatabase.SaveAssets();
             Debug.Log(log.ToString());
             return ctrl;
-        }
-
-        static void BuildBaseLayer(AnimatorController ctrl, StringBuilder log)
-        {
-            var sm = ctrl.layers[0].stateMachine;
-            sm.anyStatePosition = new Vector3(40, 380); sm.entryPosition = new Vector3(40, 120); sm.exitPosition = new Vector3(900, 120);
-
-            // ---- standing locomotion: 2D freeform directional on local velocity
-            var loco = ctrl.CreateBlendTreeInController("Locomotion", out var lt, 0);
-            lt.blendType = BlendTreeType.FreeformDirectional2D; lt.blendParameter = "MoveX"; lt.blendParameterY = "MoveZ";
-            var idle = lt.CreateBlendTreeChild(Vector2.zero);
-            idle.name = "Idle"; idle.blendType = BlendTreeType.Simple1D; idle.blendParameter = "Tension"; idle.useAutomaticThresholds = false;
-            idle.AddChild(C("Idle"), 0f); idle.AddChild(C("IdleTense"), 1f);
-            void Dir(BlendTree tree, string clip, Vector2 dir, float target, float maxTs = MaxTimeScale)
-            {
-                var (ts, v) = Fit(clip, target, maxTs);
-                AddChild(tree, clip, dir * v, ts);
-                log.Append($"\n  {tree.name,-10} {clip,-12} target {target:F2} -> {v:F2} (x{ts:F2}, natural {NaturalSpeed(clip):F2})");
-            }
-            Dir(lt, "Walk_F", Vector2.up, WalkSpeed);
-            Dir(lt, "Run_F", Vector2.up, RunSpeed);
-            Dir(lt, "Sprint_F", Vector2.up, SprintSpeed);
-            Dir(lt, "Walk_B", Vector2.down, WalkSpeed);
-            Dir(lt, "Run_B", Vector2.down, RunSpeed);
-            Dir(lt, "Strafe_L", Vector2.left, WalkSpeed);
-            Dir(lt, "Strafe_L", Vector2.left, RunSpeed);
-            Dir(lt, "Strafe_R", Vector2.right, WalkSpeed);
-            Dir(lt, "Strafe_R", Vector2.right, RunSpeed);
-            loco.iKOnFeet = true; loco.tag = "Loco"; loco.writeDefaultValues = true;
-            Place(sm, loco, new Vector3(300, 120));
-            sm.defaultState = loco;
-
-            // ---- crouch
-            var crouch = ctrl.CreateBlendTreeInController("Crouch", out var ct, 0);
-            ct.blendType = BlendTreeType.FreeformDirectional2D; ct.blendParameter = "MoveX"; ct.blendParameterY = "MoveZ";
-            ct.AddChild(C("Crouch_Idle"), Vector2.zero);
-            Dir(ct, "Crouch_F", Vector2.up, CrouchSpeed);
-            Dir(ct, "Crouch_B", Vector2.down, CrouchSpeed);
-            Dir(ct, "Crouch_L", Vector2.left, CrouchSpeed);
-            Dir(ct, "Crouch_R", Vector2.right, CrouchSpeed);
-            crouch.iKOnFeet = true; crouch.tag = "Crouch"; crouch.writeDefaultValues = true;
-            Place(sm, crouch, new Vector3(300, 0));
-
-            // ---- downed: lying idle <-> crawl on Speed
-            var downed = ctrl.CreateBlendTreeInController("Downed", out var dt, 0);
-            dt.blendType = BlendTreeType.Simple1D; dt.blendParameter = "Speed"; dt.useAutomaticThresholds = false;
-            var (cts, cv) = Fit("Crawl", CrawlSpeed, MaxCrawlTimeScale);
-            dt.AddChild(C("DownedIdle"), 0f);
-            dt.AddChild(C("Crawl"), cv);
-            var dch = dt.children; dch[1].timeScale = cts; dt.children = dch;
-            log.Append($"\n  Downed     Crawl        target {CrawlSpeed:F2} -> {cv:F2} (x{cts:F2}, natural {NaturalSpeed("Crawl"):F2})");
-            downed.iKOnFeet = false; downed.tag = "Downed"; downed.writeDefaultValues = true;
-            Place(sm, downed, new Vector3(600, 460));
-
-            var fidget = State(sm, "IdleLook", C("IdleLook"), new Vector3(600, 0));
-            var jumpStart = State(sm, "JumpStart", C("Jump_Start"), new Vector3(40, 240), false, 1.4f);
-            var air = State(sm, "Airborne", C("Jump_Loop"), new Vector3(300, 260), false);
-            var land = State(sm, "Land", C("Jump_Land"), new Vector3(560, 260), true, 1.2f);
-            var goDown = State(sm, "GoDown", C("GoDown"), new Vector3(300, 460), false, 1.15f);
-            var getUp = State(sm, "GetUp", C("GetUp"), new Vector3(900, 340), false, 1.0f);
-            var death = State(sm, "Death", C("Death01"), new Vector3(40, 560), false);
-            var deadDowned = State(sm, "DeadDowned", C("LieProne"), new Vector3(600, 600), false, 0f);
-            var wake = State(sm, "WakeUp", C("WakeUp"), new Vector3(900, 0), false);
-            jumpStart.tag = "Air"; air.tag = "Air"; land.tag = "Land";
-            death.tag = "Dead"; deadDowned.tag = "Dead"; goDown.tag = "Downed"; getUp.tag = "GetUp"; wake.tag = "GetUp";
-
-            // locomotion <-> crouch
-            T(loco, crouch, 0.25f).AddCondition(AnimatorConditionMode.If, 0, "Crouch");
-            T(crouch, loco, 0.25f).AddCondition(AnimatorConditionMode.IfNot, 0, "Crouch");
-            // idle fidget (CharacterVisuals fires the trigger after a while standing still)
-            var tf = T(loco, fidget, 0.35f); tf.AddCondition(AnimatorConditionMode.If, 0, "Fidget"); tf.AddCondition(AnimatorConditionMode.Less, 0.05f, "Speed");
-            T(fidget, loco, 0.4f, 0.92f);
-            T(fidget, loco, 0.2f).AddCondition(AnimatorConditionMode.Greater, 0.2f, "Speed");
-            T(fidget, crouch, 0.25f).AddCondition(AnimatorConditionMode.If, 0, "Crouch");
-
-            // jump / fall / land
-            foreach (var from in new[] { loco, crouch, fidget, land })
-            {
-                var tj = T(from, jumpStart, 0.1f); tj.AddCondition(AnimatorConditionMode.If, 0, "Jump");
-                var tfall = T(from, air, 0.25f);
-                tfall.AddCondition(AnimatorConditionMode.IfNot, 0, "Grounded"); tfall.AddCondition(AnimatorConditionMode.Less, -1.0f, "VerticalSpeed");
-            }
-            T(jumpStart, air, 0.15f, 0.8f);
-            T(jumpStart, land, 0.1f).AddCondition(AnimatorConditionMode.If, 0, "Grounded");
-            jumpStart.transitions.Last().hasExitTime = true; jumpStart.transitions.Last().exitTime = 0.45f;
-            T(air, land, 0.08f).AddCondition(AnimatorConditionMode.If, 0, "Grounded");
-            T(land, loco, 0.25f, 0.55f);
-            T(land, loco, 0.2f).AddCondition(AnimatorConditionMode.Greater, 1.0f, "Speed");
-            T(land, crouch, 0.2f).AddCondition(AnimatorConditionMode.If, 0, "Crouch");
-
-            // downed / dead (explicit transitions; AnyState would re-enter while the bools stay true)
-            foreach (var from in new[] { loco, crouch, fidget, jumpStart, air, land, wake, getUp })
-            {
-                var td = T(from, goDown, 0.2f);
-                td.AddCondition(AnimatorConditionMode.If, 0, "Downed"); td.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead");
-                T(from, death, 0.2f).AddCondition(AnimatorConditionMode.If, 0, "Dead");
-            }
-            T(goDown, downed, 0.4f, 0.86f);   // the 113_08 collapse ends low on the knees: the blend puts the hands down
-            T(goDown, deadDowned, 0.5f).AddCondition(AnimatorConditionMode.If, 0, "Dead");
-            T(downed, deadDowned, 0.6f).AddCondition(AnimatorConditionMode.If, 0, "Dead");
-            var tup = T(downed, getUp, 0.3f);
-            tup.AddCondition(AnimatorConditionMode.IfNot, 0, "Downed"); tup.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead");
-            T(getUp, loco, 0.4f, 0.9f);
-            var tr1 = T(death, loco, 0.3f); tr1.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead"); tr1.AddCondition(AnimatorConditionMode.IfNot, 0, "Downed");
-            var tr2 = T(deadDowned, downed, 0.3f); tr2.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead"); tr2.AddCondition(AnimatorConditionMode.If, 0, "Downed");
-            var tr3 = T(deadDowned, getUp, 0.3f); tr3.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead"); tr3.AddCondition(AnimatorConditionMode.IfNot, 0, "Downed");
-
-            // wake-up (optional trigger: e.g. at the start of a night)
-            var tw = sm.AddAnyStateTransition(wake);
-            tw.AddCondition(AnimatorConditionMode.If, 0, "WakeUp");
-            tw.hasExitTime = false; tw.duration = 0f; tw.hasFixedDuration = true; tw.canTransitionToSelf = false;
-            T(wake, loco, 0.4f, 0.93f);
-            T(wake, loco, 0.3f).AddCondition(AnimatorConditionMode.Greater, 0.6f, "Speed");
-        }
-
-        static void BuildUpperLayer(AnimatorController ctrl)
-        {
-            var sm = ctrl.layers[1].stateMachine;
-            var empty = sm.AddState("Empty", new Vector3(300, 100)); empty.writeDefaultValues = true;
-            sm.defaultState = empty;
-            var press = State(sm, "PressButton", C("Interact"), new Vector3(600, 100), false, 1.1f);
-            press.tag = "Fingers";   // UAL clip with authored fingers: CharacterVisuals fades the Hands layer out
-            var t = T(empty, press, 0.15f);
-            t.AddCondition(AnimatorConditionMode.If, 0, "Interact"); t.AddCondition(AnimatorConditionMode.Equals, 1, "InteractType");
-            t.AddCondition(AnimatorConditionMode.IfNot, 0, "Downed"); t.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead");
-            T(press, empty, 0.3f, 0.85f);
-            T(press, empty, 0.15f).AddCondition(AnimatorConditionMode.If, 0, "Downed");
-            T(press, empty, 0.15f).AddCondition(AnimatorConditionMode.If, 0, "Dead");
-        }
-
-        static void BuildActionLayer(AnimatorController ctrl)
-        {
-            var sm = ctrl.layers[2].stateMachine;
-            var empty = sm.AddState("Empty", new Vector3(300, 200)); empty.writeDefaultValues = true;
-            sm.defaultState = empty;
-            var lever = State(sm, "PullLever", C("PullLever"), new Vector3(650, 40), true, 1.1f);
-            var pick = State(sm, "PickUp", C("PickUp_Table"), new Vector3(650, 140), true);
-            var push = State(sm, "PushHeavy", C("Push_Loop"), new Vector3(650, 240), true);
-            var revive = State(sm, "Revive", C("Fixing_Kneeling"), new Vector3(650, 360), true);
-            lever.tag = "Grip"; push.tag = "Grip"; revive.tag = "Grip"; pick.tag = "Fingers";
-            foreach (var (st, type) in new[] { (lever, 2), (pick, 3), (push, 5) })
-            {
-                var t = T(empty, st, 0.2f);
-                t.AddCondition(AnimatorConditionMode.If, 0, "Interact"); t.AddCondition(AnimatorConditionMode.Equals, type, "InteractType");
-                t.AddCondition(AnimatorConditionMode.IfNot, 0, "Downed"); t.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead");
-                T(st, empty, 0.3f, st == push ? 1.9f : 0.9f);
-            }
-            var tr = T(empty, revive, 0.35f);
-            tr.AddCondition(AnimatorConditionMode.If, 0, "Reviving");
-            tr.AddCondition(AnimatorConditionMode.IfNot, 0, "Downed"); tr.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead");
-            T(revive, empty, 0.35f).AddCondition(AnimatorConditionMode.IfNot, 0, "Reviving");
-            foreach (var st in new[] { lever, pick, push, revive })
-            {
-                T(st, empty, 0.15f).AddCondition(AnimatorConditionMode.If, 0, "Downed");
-                T(st, empty, 0.15f).AddCondition(AnimatorConditionMode.If, 0, "Dead");
-                if (st != revive) T(st, empty, 0.25f).AddCondition(AnimatorConditionMode.Greater, 0.6f, "Speed");
-            }
         }
 
         // ------------------------------------------------------------------------------------------ 6. prefabs
@@ -1108,6 +925,14 @@ namespace HollowHours.EditorTools
                 var headToEye = eye.position - headBone.position;
                 if (headToEye.z < 0f) Debug.LogWarning($"[Character] {s.tag}: eyes are behind the head bone - facing is -Z?");
             }
+            // wave 3: facial life (blinks, eye saccades + look-at, breathing, expressions) and a contact shadow
+            var face = inst.AddComponent<CharacterFace>();
+            face.EditorSetup(head, anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.LeftEye) : null,
+                             anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.RightEye) : null, anim);
+            int shapes = head != null && head.sharedMesh != null ? head.sharedMesh.blendShapeCount : 0;
+            if (shapes == 0) Debug.LogWarning($"[Character] {s.tag}: Head has no blend shapes (re-export with build_survivors.py)");
+            if (anim.isHuman && anim.GetBoneTransform(HumanBodyBones.LeftEye) == null) Debug.LogWarning($"[Character] {s.tag}: no eye bones mapped");
+            AddContactShadow(inst, anim);
             var vis = inst.AddComponent<CharacterVisuals>();
             vis.EditorSetup(s.facts.id, anim, headBone, eye,
                 new Renderer[] { head, head1 }.Where(r => r != null).ToArray(),
@@ -1118,6 +943,61 @@ namespace HollowHours.EditorTools
             s.prefab = PrefabUtility.SaveAsPrefabAsset(inst, path);
             Object.DestroyImmediate(inst);
             Debug.Log($"[Character] prefab {path}: {s.facts.name_en}, {s.facts.height:F2} m, {s.facts.total_tris} tris (LOD1 {s.facts.lod1_tris}), humanScale {hs:F3}");
+        }
+
+        const string ContactMatPath = MatDir + "/HH_ContactShadow.mat";
+        const string ContactMeshPath = MatDir + "/HH_ContactQuad.asset";
+
+        /// <summary>Child "ContactShadow": a 2.6 m ground quad + ContactShadow component (soft blobs under hips, feet, head).</summary>
+        /// <summary>Lowest world Y of the posed LOD0 skinned meshes (the real sole height, unlike the foot bones).</summary>
+        static float SoleHeight(GameObject go)
+        {
+            float min = float.PositiveInfinity;
+            var tmp = new Mesh();
+            foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                if (smr.name.Contains("LOD1")) continue;
+                smr.BakeMesh(tmp, true);
+                var m = smr.transform.localToWorldMatrix;
+                foreach (var v in tmp.vertices) min = Mathf.Min(min, m.MultiplyPoint3x4(v).y);
+            }
+            Object.DestroyImmediate(tmp);
+            return float.IsInfinity(min) ? float.NaN : min;
+        }
+
+        static void AddContactShadow(GameObject root, Animator anim)
+        {
+            var sh = Shader.Find("HollowHours/ContactShadow");
+            if (sh == null) { Debug.LogWarning("[Character] HollowHours/ContactShadow shader missing"); return; }
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(ContactMatPath);
+            if (mat == null) { mat = new Material(sh); AssetDatabase.CreateAsset(mat, ContactMatPath); }
+            mat.shader = sh;
+            mat.SetFloat("_Strength", 0.72f);
+            mat.SetColor("_Tint", new Color(0.09f, 0.09f, 0.11f, 1f));
+            mat.renderQueue = (int)RenderQueue.Transparent - 60;
+            mat.enableInstancing = false;
+            EditorUtility.SetDirty(mat);
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(ContactMeshPath);
+            if (mesh == null)
+            {
+                mesh = new Mesh { name = "HH_ContactQuad" };
+                const float h = 1.3f;
+                mesh.vertices = new[] { new Vector3(-h, 0, -h), new Vector3(h, 0, -h), new Vector3(h, 0, h), new Vector3(-h, 0, h) };
+                mesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+                mesh.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
+                mesh.bounds = new Bounds(Vector3.zero, new Vector3(2.6f, 0.2f, 2.6f));
+                AssetDatabase.CreateAsset(mesh, ContactMeshPath);
+            }
+            var go = new GameObject("ContactShadow");
+            go.transform.SetParent(root.transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false;
+            mr.lightProbeUsage = LightProbeUsage.Off; mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            mr.allowOcclusionWhenDynamic = false;
+            var cs = root.AddComponent<ContactShadow>();
+            cs.EditorSetup(mr, anim);
         }
 
         // ------------------------------------------------------------------------------------------ portraits + catalog
@@ -1321,7 +1201,8 @@ namespace HollowHours.EditorTools
                     var a = go.GetComponent<Animator>();
                     float H(HumanBodyBones b) { var t = a.GetBoneTransform(b); return t != null ? t.position.y - origin.y : float.NaN; }
                     report.Append($"\n  {name,-14} {go.name} {pose.label,-14} toes L{H(HumanBodyBones.LeftToes):F2} R{H(HumanBodyBones.RightToes):F2}" +
-                                  $" feet L{H(HumanBodyBones.LeftFoot):F2} R{H(HumanBodyBones.RightFoot):F2} hips {H(HumanBodyBones.Hips):F2} head {H(HumanBodyBones.Head):F2}");
+                                  $" feet L{H(HumanBodyBones.LeftFoot):F2} R{H(HumanBodyBones.RightFoot):F2} hips {H(HumanBodyBones.Hips):F2} head {H(HumanBodyBones.Head):F2}" +
+                                  $" sole {SoleHeight(go) - origin.y:F3}");
                 }
                 Physics.SyncTransforms();
                 cam.fieldOfView = fov;
@@ -1357,7 +1238,8 @@ namespace HollowHours.EditorTools
                     var a = go.GetComponent<Animator>();
                     float H(HumanBodyBones b) { var t = a.GetBoneTransform(b); return t != null ? t.position.y - origin.y : float.NaN; }
                     report.Append("\n" + $"  {name,-14} {go.name} {poses[i].label,-14} toes L{H(HumanBodyBones.LeftToes):F2} R{H(HumanBodyBones.RightToes):F2}" +
-                                  $" feet L{H(HumanBodyBones.LeftFoot):F2} R{H(HumanBodyBones.RightFoot):F2} hips {H(HumanBodyBones.Hips):F2} head {H(HumanBodyBones.Head):F2}");
+                                  $" feet L{H(HumanBodyBones.LeftFoot):F2} R{H(HumanBodyBones.RightFoot):F2} hips {H(HumanBodyBones.Hips):F2} head {H(HumanBodyBones.Head):F2}" +
+                                  $" sole {SoleHeight(go) - origin.y:F3}");
                     Physics.SyncTransforms();
                     cam.fieldOfView = fov;
                     cam.transform.position = camPos();

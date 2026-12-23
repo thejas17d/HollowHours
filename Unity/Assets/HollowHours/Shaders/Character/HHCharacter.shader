@@ -47,6 +47,7 @@ Shader "HollowHours/Character"
         _HairExpSecondary("Secondary Exponent", Range(1, 200)) = 28
         _HairSpecStrength("Highlight Strength", Range(0, 2)) = 0.45
         [ToggleUI] _HairVertexColor("Vertex Colours (R occlusion, G highlight shift, A coverage)", Float) = 0
+        _HairEdgeFade("Edge-on Fade (sheet hair; 0 = off)", Range(0, 8)) = 0
 
         [Header(Eyes)]
         _EyeGlint("Eye Catch-light (face parts)", Range(0, 4)) = 0
@@ -119,7 +120,7 @@ Shader "HollowHours/Character"
                 float3 normalOS : NORMAL;
                 float4 tangentOS : TANGENT;
                 float2 texcoord : TEXCOORD0;
-            #if defined(_MODEL_HAIR)
+            #if defined(_MODEL_HAIR) || defined(_MODEL_CLOTH)   // cloth model: eyelid shadow on the face parts (pass 2)
                 half4 color : COLOR;
             #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -143,7 +144,7 @@ Shader "HollowHours/Character"
             #ifdef USE_APV_PROBE_OCCLUSION
                 float4 probeOcclusion : TEXCOORD7;
             #endif
-            #if defined(_MODEL_HAIR)
+            #if defined(_MODEL_HAIR) || defined(_MODEL_CLOTH)
                 half4 color : COLOR;   // card hair: R occlusion (roots / inner layers), G per-card random, A coverage (hairline fade)
             #endif
                 float4 positionCS : SV_POSITION;
@@ -165,7 +166,7 @@ Shader "HollowHours/Character"
                     fogFactor = ComputeFogFactor(vertexInput.positionCS.z);
                 #endif
                 output.uv = TRANSFORM_TEX(input.texcoord, _BaseMap);
-            #if defined(_MODEL_HAIR)
+            #if defined(_MODEL_HAIR) || defined(_MODEL_CLOTH)
                 output.color = _HairVertexColor > 0.5h ? input.color : half4(1.0h, 0.5h, 0.0h, 1.0h);
             #endif
                 output.normalWS = normalInput.normalWS;
@@ -232,7 +233,11 @@ Shader "HollowHours/Character"
                 float spec = 0.85 * HHC_GGX(brdf.roughness, brdf.roughness2, s.nSpec, L, viewWS)
                            + 0.15 * HHC_GGX(brdf.roughness * 0.45h, brdf.roughness2 * 0.2h, s.nSpec, L, viewWS);
                 half specOcc = saturate(s.cavity * 1.6h - 0.1h);
-                return radiance * (brdf.diffuse * diff + brdf.specular * (half)spec * NdotL * specOcc);
+                // pass 2: thin-skin translucency (ears, nostrils, lips glow red when back-lit by a lantern)
+                half3 tL = SafeNormalize(L + s.nDiff * 0.35h);
+                half bt = saturate(dot(viewWS, -tL)); bt *= bt; bt *= bt;
+                half3 trans = _SSSColor.rgb * s.albedo * bt * (0.12h + 0.45h * s.scatter);
+                return radiance * (brdf.diffuse * diff + trans + brdf.specular * (half)spec * NdotL * specOcc);
             #elif defined(_MODEL_HAIR)
                 half NdotL = dot(s.nSpec, L);
                 half diff = saturate(NdotL * 0.6h + 0.4h);
@@ -269,6 +274,9 @@ Shader "HollowHours/Character"
                 half alpha = albedoAlpha.a * _BaseColor.a;
             #if defined(_MODEL_HAIR)
                 alpha *= input.color.a;
+                // sheet-built hair (Saki's swoop): faces seen edge-on draw as thin dark lines - fade them out
+                if (_HairEdgeFade > 0.0h)
+                    alpha *= saturate(abs(dot(normalize(input.normalWS), GetWorldSpaceNormalizeViewDir(input.positionWS))) * _HairEdgeFade);
             #endif
             #if defined(_ALPHATEST_ON)
                 alpha = AlphaDiscard(alpha, _Cutoff);
@@ -335,6 +343,9 @@ Shader "HollowHours/Character"
             #else
                 s.metallic = mask.r * _Metallic;
                 s.occlusion = LerpWhiteTo(mask.g, _OcclusionStrength);
+                // pass 2: eye texels (face atlas, smoothness > 0.8) take the baked upper-lid / corner shadow from vertex R
+                half eyeAO = lerp(1.0h, input.color.r, saturate((mask.a - 0.8h) * 12.5h));
+                s.albedo *= eyeAO; s.occlusion *= eyeAO;
                 s.wet = rain * mask.b * lerp(0.55h, 1.0h, upFacing);
                 s.albedo *= 1.0h - _WetDarken * s.wet;
                 half sm = mask.a * _Smoothness;
@@ -396,6 +407,10 @@ Shader "HollowHours/Character"
                 color = GlobalIllumination(brdf, brdfCC, 0.0, inputData.bakedGI, aoFactor.indirectAmbientOcclusion, inputData.positionWS,
                     s.nSpec, inputData.viewDirectionWS, inputData.normalizedScreenSpaceUV);
             #endif
+            #if defined(_MODEL_SKIN)
+                // pass 2: coloured occlusion - light scattered in skin creases stays warm instead of going grey (waxy)
+                color *= lerp(half3(1.0h, 1.0h, 1.0h), half3(1.0h, 0.70h, 0.60h), saturate(1.0h - s.occlusion) * 0.7h);
+            #endif
             #if defined(_MODEL_CLOTH)
                 // soft fabric sheen: grazing light picks up the ambient colour
                 half NdotV = saturate(dot(s.nSpec, inputData.viewDirectionWS));
@@ -444,7 +459,7 @@ Shader "HollowHours/Character"
                     half3 Lg = normalize(inputData.viewDirectionWS + camUp * 0.35h - camRight * 0.2h);
                     half glint = (half)HHC_GGX(0.06h, 0.0036h, s.nSpec, Lg, inputData.viewDirectionWS) * 0.04h;
                     half amb = dot(inputData.bakedGI, half3(0.3h, 0.59h, 0.11h)) + dot(mainLight.color, half3(0.3h, 0.59h, 0.11h)) * 0.1h;
-                    color += eyeMask * glint * (0.1h + amb) * half3(0.95h, 0.97h, 1.0h);
+                    color += eyeMask * glint * (0.1h + amb) * lerp(0.5h, 1.0h, input.color.r) * half3(0.95h, 0.97h, 1.0h);
                 }
             #endif
             #if REAL_IS_HALF

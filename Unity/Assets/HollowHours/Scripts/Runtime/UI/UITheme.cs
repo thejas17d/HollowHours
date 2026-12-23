@@ -21,6 +21,7 @@ namespace HollowHours.UI
         [Header("Fonts (TMP dynamic SDF, full Japanese coverage)")]
         [Tooltip("Noto Sans JP — UI, prompts, body text.")] public TMP_FontAsset sans;
         [Tooltip("Noto Serif JP — titles, subtitle speaker names.")] public TMP_FontAsset serif;
+        [Tooltip("Optional Noto Sans JP material with a soft drop shadow (in-world prompts over bright scenes).")] public Material sansShadow;
 
         [Header("Colours")]
         public Color text = TextColor;
@@ -40,6 +41,8 @@ namespace HollowHours.UI
         public Sprite vignette;    // full-screen menu backdrop vignette
         public Sprite tick;        // small tick mark
         public Sprite iconJump, iconCrouch, iconStand, iconTPP, iconFPP, iconPause, iconAction, iconHold;
+        [Tooltip("Contextual Action icons (IInteractable.Anim): hand = generic use.")]
+        public Sprite iconHand, iconPress, iconPull, iconPickUp, iconRevive, iconPush;
 
         public static UITheme Current { get; private set; }
         void OnEnable() { if (Current == null || !Current) Current = this; }

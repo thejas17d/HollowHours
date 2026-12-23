@@ -37,6 +37,7 @@ CBUFFER_START(UnityPerMaterial)
     half _HairExpSecondary;
     half _HairSpecStrength;
     half _HairVertexColor;
+    half _HairEdgeFade;
     half _WetResponse;
     half _WetDarken;
     half _EyeGlint;

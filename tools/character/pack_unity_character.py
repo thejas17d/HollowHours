@@ -48,15 +48,17 @@ SCRIPT_MTIME = os.stat(os.path.abspath(__file__)).st_mtime
 # Flush regions in the MakeHuman base-mesh UV layout (pixel coords of a 2048 skin map, image rows from the top;
 # the face is rotated: forehead at smaller x, chin at larger x). (cx, cy, radius_x, radius_y, weight)
 FLUSH_SPOTS = [
-    (1868, 1055, 30, 46, 0.80),   # lips
-    (1792, 950, 52, 46, 0.60),    # cheek
-    (1792, 1160, 52, 46, 0.60),   # cheek
+    (1868, 1055, 30, 46, 0.30),   # lips (wave 3: 0.8 read as lipstick under warm light; pass 2: 0.5 still painted)
+    (1792, 950, 52, 46, 0.45),    # cheek
+    (1792, 1160, 52, 46, 0.45),   # cheek
     (1786, 1055, 22, 20, 0.40),   # nose tip
     (1740, 760, 60, 60, 0.55),    # ear
     (1740, 1350, 60, 60, 0.55),   # ear
     (1915, 1055, 40, 60, 0.18),   # chin
 ]
 LIPS = FLUSH_SPOTS[0]
+# smoothness boosts (MakeHuman face UV: the face runs along +x from the forehead (~1600) to the chin (~1950), centre y 1055)
+T_ZONE = [(1610, 1055, 55, 95, 0.12), (1735, 1055, 26, 20, 0.12), (1792, 1055, 24, 24, 0.16), (1945, 1055, 30, 42, 0.06)]
 
 
 def stale(src, dst):
@@ -93,11 +95,18 @@ def put_skin_mask(src, dst):
     h, w = m.shape[:2]
     region = spots(h, w, FLUSH_SPOTS)
     m[..., 0] = np.clip(np.maximum(region, m[..., 0] * 0.22), 0, 1)
-    m[..., 3] = np.clip(m[..., 3] + 0.2 * spots(h, w, [LIPS[:4] + (1.0,)]), 0, 0.8)
+    # pass 2: lips satin not lacquer (+0.05, was +0.2); oily T-zone (forehead centre, nose bridge + tip, chin), drier cheeks
+    m[..., 3] = m[..., 3] + 0.05 * spots(h, w, [LIPS[:4] + (1.0,)]) + spots(h, w, T_ZONE) - 0.06 * spots(h, w, [c[:4] + (1.0,) for c in FLUSH_SPOTS[1:3]])
+    m[..., 3] = np.clip(m[..., 3], 0.2, 0.8)
     save_png(m, dst)
 
 
-def put_hair(src, dst):
+# strand alpha break-up strength per survivor (0 = solid sheet, 0.7 = default). Saki's side-swept fringe crosses the
+# forehead: broken up it read as dark streaks over skin (w9-w11), solid it reads as a fringe
+HAIR_BREAKUP = {"saki": 0.25}
+
+
+def put_hair(src, dst, breakup=0.7):
     global skipped
     if not stale(src, dst):
         skipped += 1
@@ -109,7 +118,7 @@ def put_hair(src, dst):
     t = np.clip((lum - lo) / max(mid - lo, 1e-3), 0, 1)
     # strands (at/above the median brightness) keep full coverage; the darker gaps between them get partial coverage
     # (alpha-to-coverage) and the darkest drop below the clip threshold, so the shell reads as separate strands
-    d[..., 3] = d[..., 3] * (0.3 + 0.7 * t)
+    d[..., 3] = d[..., 3] * ((1.0 - breakup) + breakup * t)
     save_png(d, dst)
 
 
@@ -130,14 +139,44 @@ def put_face(src, dst, lash_alpha):
 LASH_ALPHA = {"mio": 0.72}
 
 
-def put_skin_albedo(src, dst, hair_src):
+def skin_detail(d):
+    """Pass 2: break up the airbrushed MakeHuman albedo (read as wax): fine pore speckle + soft blotchy redness, and
+    take the painted white highlight / lipstick saturation off the lips (the shader adds its own specular)."""
+    h, w = d.shape[:2]
+    f = w / 2048.0
+    rng = np.random.default_rng(5)
+    def noise(scale):
+        n = rng.random((max(2, h // scale), max(2, w // scale))).astype(np.float32)
+        im = Image.fromarray((n * 255).astype(np.uint8)).resize((w, h), Image.BICUBIC)
+        return np.asarray(im).astype(np.float32) / 255.0 - 0.5
+    fine = noise(1) * 0.6 + noise(2) * 0.4
+    blot = noise(24) * 0.6 + noise(48) * 0.4
+    rgb = d[..., :3]
+    rgb *= (1.0 + 0.05 * fine)[..., None]
+    rgb *= (1.0 + np.array([0.05, -0.02, -0.03], np.float32)[None, None, :] * blot[..., None] * 2.0)
+    lips = spots(h, w, [LIPS[:4] + (1.0,)])[..., None]
+    lum = rgb @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    blur = np.asarray(Image.fromarray((np.clip(lum, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(6 * f))).astype(np.float32) / 255
+    over = np.clip(lum - blur - 0.02, 0, 1)[..., None]                 # painted highlight streak
+    rgb -= over * lips * 1.0
+    lum = (rgb @ np.array([0.2126, 0.7152, 0.0722], np.float32))[..., None]
+    rgb[:] = rgb * (1 - 0.35 * lips) + lum * np.array([1.18, 0.92, 0.86], np.float32) * 0.35 * lips   # less lipstick
+    d[..., :3] = np.clip(rgb, 0, 1)
+    return d
+
+
+def put_skin_albedo(src, dst, hair_src, scalp_tint=True):
     """Scalp = the head island's darker painted-stubble area (MakeHuman layout: head at x > 1290 of 2048), minus the
-    face features (eyes, nostrils, lips are dark too) and the flat background."""
+    face features (eyes, nostrils, lips are dark too) and the flat background. scalp_tint=False: the Blender build
+    already tinted the scalp from the real hairline (card hair) - only the skin detail pass runs."""
     global skipped
     if not stale(src, dst) and not (os.path.exists(hair_src) and stale(hair_src, dst)):
         skipped += 1
         return
-    d = load(src)
+    d = skin_detail(load(src))
+    if not scalp_tint:
+        save_png(d, dst)
+        return
     h, w = d.shape[:2]
     f = w / 2048.0
     rgb = d[..., :3]
@@ -157,7 +196,10 @@ def put_skin_albedo(src, dst, hair_src):
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     for ex, ey in ((1740, 760), (1740, 1350)):                               # ears
         m[((xx - ex * f) ** 2 + (yy - ey * f) ** 2) < (95 * f) ** 2] = 0
-    m = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(6 * f))).astype(np.float32) / 255
+    # wave 3: erode first so the tint stays under the hair (it spilled onto the forehead as dark blotches), then soften
+    mi = Image.fromarray((m * 255).astype(np.uint8)).resize((w // 4, h // 4), Image.BILINEAR)
+    mi = mi.filter(ImageFilter.MinFilter(9)).resize((w, h), Image.BILINEAR)
+    m = np.asarray(mi.filter(ImageFilter.GaussianBlur(10 * f))).astype(np.float32) / 255
     hair = load(hair_src) if os.path.exists(hair_src) else None
     col = np.median(hair[..., :3][hair[..., 3] > 0.5], axis=0) * 0.9 if hair is not None and (hair[..., 3] > 0.5).any()         else np.array([0.05, 0.04, 0.035], np.float32)
     d[..., :3] = rgb * (1 - 0.85 * m[..., None]) + col[None, None, :] * 0.85 * m[..., None]
@@ -179,14 +221,15 @@ def main():
             base = os.path.basename(png)
             dst = os.path.join(out, base)
             if base.endswith("_Skin_Albedo.png"):
-                put_skin_albedo(png, dst, png.replace("_Skin_Albedo.png", "_Hair_Albedo.png"))
+                put_skin_albedo(png, dst, png.replace("_Skin_Albedo.png", "_Hair_Albedo.png"),
+                                scalp_tint=not os.path.exists(os.path.join(ART, "character", "hair", base.split("_")[0] + "_cards.png")))
             elif base.endswith("_Skin_Mask.png"):
                 put_skin_mask(png, dst)
             elif base.endswith("_Hair_Albedo.png"):
                 if os.path.exists(os.path.join(ART, "character", "hair", base.split("_")[0] + "_cards.png")):
                     put(png, dst)          # generated strand cards: already strand alpha
                 else:
-                    put_hair(png, dst)
+                    put_hair(png, dst, HAIR_BREAKUP.get(base.split("_")[0], 0.7))
             elif base.endswith("_Face_Albedo.png"):
                 put_face(png, dst, LASH_ALPHA.get(base.split("_")[0], 1.0))
             else:

@@ -13,7 +13,8 @@ namespace HollowHours.Audio
         PlayerMotor _motor;
         Interactor _interactor;
         bool _landStepThisFrame;
-        float _pendingLand = -1f;
+        float _pendingLand = -1f, _lastImpact;
+        LandKind _landKind = LandKind.Soft; float _landKindAge = 9f;
         bool _wasGrounded = true, _wasCrouch;
         float _air;
         int _step;
@@ -25,13 +26,14 @@ namespace HollowHours.Audio
             if (_motor == null) { enabled = false; return; }
             _motor.Footstep += OnFootstep;
             _motor.Landed += OnLanded;
+            _motor.LandedInfo += OnLandedInfo;
             _motor.Jumped += OnJumped;
             if (_interactor != null) _interactor.Interacted += OnInteracted;
         }
 
         void OnDisable()
         {
-            if (_motor != null) { _motor.Footstep -= OnFootstep; _motor.Landed -= OnLanded; _motor.Jumped -= OnJumped; }
+            if (_motor != null) { _motor.Footstep -= OnFootstep; _motor.Landed -= OnLanded; _motor.LandedInfo -= OnLandedInfo; _motor.Jumped -= OnJumped; }
             if (_interactor != null) _interactor.Interacted -= OnInteracted;
         }
 
@@ -48,7 +50,21 @@ namespace HollowHours.Audio
             _step++;
             if (!downed && (info.Intensity > 0.55f || (_step & 1) == 0))
                 Shot(d, "cloth", info.Position + Vector3.up * 1.0f, 0.12f + 0.25f * info.Intensity, Local);
-            if (info.IsLanding) Shot(d, "land", info.Position, 0.35f + 0.6f * info.Intensity, Local);
+            if (info.IsLanding)
+            {
+                // PlayerMotor's own classification (LandedInfo.Kind, the same the animation uses) when it is fresh;
+                // else a real drop (touchdown faster than 7 m/s) gets the heavy landing with a knee/gear thump
+                bool fresh = _landKindAge < 0.2f;
+                bool heavy = (fresh ? _landKind == LandKind.Heavy : Mathf.Max(_lastImpact, _pendingLand) > 7f) && d.Library.Bank("land_heavy") != null;
+                bool roll = fresh && _landKind == LandKind.Roll;
+                Shot(d, heavy ? "land_heavy" : "land", info.Position, (roll ? 0.25f : 0.35f) + 0.6f * info.Intensity, Local);
+                if (roll)
+                {
+                    // a roll: shoe scuffs + the body over the ground + jacket
+                    Shot(d, "slide", info.Position, 0.55f, Local);
+                    Shot(d, "cloth", info.Position + Vector3.up * 0.5f, 0.6f, Local);
+                }
+            }
         }
 
         /// <summary>Shared by the director's public Footstep() for non-player walkers.</summary>
@@ -85,7 +101,8 @@ namespace HollowHours.Audio
             d.PlayClip(bank.Pick(), AudioBus.SFX, pos, vol * bank.volume, Random.Range(bank.pitch.x, bank.pitch.y), SpatialFor(local), local ? 4.5f : 1.5f, 20f, priority: local ? 100 : 130);
         }
 
-        void OnLanded(float impact) => _pendingLand = impact;
+        void OnLanded(float impact) { _pendingLand = impact; _lastImpact = impact; }
+        void OnLandedInfo(LandInfo li) { _landKind = li.Kind; _landKindAge = 0f; }
 
         void OnJumped()
         {
@@ -106,7 +123,8 @@ namespace HollowHours.Audio
             // a short hop: PlayerMotor raises Landed but no landing footstep -> a soft step
             if (_pendingLand >= 0f && !_landStepThisFrame)
                 PlayStep(d, transform.position, Mathf.Clamp01(_pendingLand / 8f) * 0.4f + 0.3f, SurfaceResolver.Resolve(GroundBelow(), transform.position), Local, false);
-            _pendingLand = -1f; _landStepThisFrame = false;
+            _pendingLand = -1f; _landStepThisFrame = false; _lastImpact = Mathf.MoveTowards(_lastImpact, 0f, 40f * Time.deltaTime);
+            _landKindAge += Time.deltaTime;
 
             if (!Local)
             {

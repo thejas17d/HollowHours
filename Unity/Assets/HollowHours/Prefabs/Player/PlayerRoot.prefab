@@ -76,7 +76,7 @@ MonoBehaviour:
   walkSpeed: 1.4
   runSpeed: 3.2
   sprintSpeed: 5.2
-  crouchSpeed: 1
+  crouchSpeed: 0.9
   crawlSpeed: 0.5
   strafeSpeedCap: 2.3
   backSpeedCap: 1.6
@@ -87,11 +87,27 @@ MonoBehaviour:
   reverseDecel: 22
   airAccel: 3.5
   gravity: -18
-  jumpHeight: 0.62
+  fallGravityMultiplier: 1.5
+  apexHangSpeed: 1
+  apexHangMultiplier: 0.7
+  jumpHeight: 0.5
+  sprintJumpHeight: 0.62
+  variableJumpHeight: 1
+  jumpReleaseGravityMultiplier: 1.8
+  minJumpHold: 0.14
+  standJumpDelay: 0.12
+  standJumpMaxSpeed: 1
   maxFallSpeed: -32
   coyoteTime: 0.12
   jumpBuffer: 0.16
   inheritPlatformVelocity: 1
+  airTurnSmoothTime: 0.22
+  lightLandDrop: 0.85
+  heavyLandDrop: 1.8
+  heavyLandRecovery: 0.4
+  heavyLandSpeedFactor: 0.25
+  rollMinSpeed: 2.6
+  rollDrop: 1.8
   standHeight: 1.75
   crouchHeight: 1.15
   downedHeight: 0.62
@@ -102,6 +118,7 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 4294967291
   turnSmoothTime: 0.085
+  sprintTurnSmoothTime: 0.13
   maxTurnSpeed: 900
   strideWalk: 0.68
   strideRun: 1.05
@@ -122,7 +139,23 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Player.PlayerAnimatorDriver
   velocitySmoothing: 0.06
   turnSmoothing: 0.15
-  airborneGrace: 0.1
+  airborneGrace: 0.06
+  turnStepMinRate: 70
+  turnStepSpeedPerDeg: 0.0028
+  tppForwardOnly: 1
+  footIK: 1
+  airArms: 1
+  armLandHold: 0.15
+  leanPerLateralAccel: 0.85
+  leanPerForwardAccel: 0.45
+  maxLeanRoll: 9
+  maxLeanPitch: 6
+  leanSmoothing: 0.12
+  dipSoft: 0.45
+  dipLight: 1
+  dipHeavy: 0.6
+  lookAtAim: 1
+  lookWeight: 0.65
 --- !u!114 &3128003951704753851
 MonoBehaviour:
   m_ObjectHideFlags: 0

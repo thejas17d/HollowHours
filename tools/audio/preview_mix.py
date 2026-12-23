@@ -9,6 +9,13 @@ without opening Unity:  art/renders/audio/preview_*.wav
   preview_ledger.wav     12 s the Clerk through the speaking tube, wood steps
   preview_footsteps.wav  every surface: 6 walk + 6 run steps
   preview_ui_stingers.wav UI clicks, then every stinger
+  preview_chase.wav      45 s car park hunt with the adaptive score: calm -> the hunter's breathing and steps closing in
+                         -> spotted sting, lock-on, chase stems in, a car alarm, a strike, back to search and calm
+  preview_score.wav      the four score stems faded in one by one over danger 0 -> 1 -> 0 (as ScorePlayer does)
+  preview_story.wav      cold open station, blackout, the night broadcast chime + first lines, phone buzz
+  preview_vending.wav    the underground mall PA lines (if voiced)
+Clips are taken from the packed Unity set (Unity/Assets/HollowHours/Art/Audio, i.e. the synthetic library with the
+recorded/wave-3 layers of extra_audio.py on top).
 Run: python -I tools/audio/preview_mix.py
 """
 import os, sys, glob, json
@@ -19,7 +26,7 @@ import hhdsp as D
 from hhdsp import SR, n_of
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-GEN = os.path.join(ROOT, "art", "generated", "audio")
+GEN = os.path.join(ROOT, "Unity", "Assets", "HollowHours", "Art", "Audio")
 VOICE = os.path.join(ROOT, "Unity", "Assets", "HollowHours", "Audio", "Voice")
 TRAIN = os.path.join(ROOT, "Unity", "Assets", "HollowHours", "Art", "Train", "Audio")
 OUT = os.path.join(ROOT, "art", "renders", "audio")
@@ -150,7 +157,7 @@ def ledger():
 
 
 def footsteps():
-    surf = ["asphalt", "puddle", "concrete", "metal", "train", "wood", "tatami"]
+    surf = ["asphalt", "puddle", "concrete", "metal", "train", "wood", "tatami", "carpet"]
     m = Mix(len(surf) * 7.5)
     for i, s in enumerate(surf):
         t0 = i * 7.5
@@ -160,16 +167,112 @@ def footsteps():
 
 
 def ui_stingers():
-    st = ["st_trial_start", "st_downed", "st_revive", "st_ally_down", "st_death", "st_grace_red", "st_trial_clear", "st_trial_fail"]
-    m = Mix(6 + len(st) * 7)
-    for i, u in enumerate(["ui_tap", "ui_tap", "ui_toggle", "ui_confirm", "ui_open", "ui_slider", "ui_slider", "ui_slider", "ui_back", "ui_close", "ui_hold_done"]):
+    st = ["st_trial_start", "st_downed", "st_revive", "st_ally_down", "st_death", "st_grace_red", "st_trial_clear", "st_trial_fail",
+          "st_hunter_spotted", "st_lantern_lit", "st_story_reveal", "st_story_hit", "st_story_soft"]
+    m = Mix(9 + len(st) * 7)
+    for i, u in enumerate(["ui_tap", "ui_tap", "ui_toggle", "ui_confirm", "ui_open", "ui_slider", "ui_slider", "ui_slider", "ui_back", "ui_close", "ui_hold_done", "ui_error", "ui_reveal", "ui_seal"]):
         m.one(u, 0.3 + i * 0.5, 1.0)
     for i, s in enumerate(st):
-        m.one(s, 6.5 + i * 7, 0.9)
-    for k in range(6): m.one("sfx_heartbeat", 13.0 + k * 0.8, 0.8)
+        m.one(s, 8.5 + i * 7, 0.9)
+    for k in range(6): m.one("sfx_heartbeat", 15.0 + k * 0.8, 0.8)
     m.save("preview_ui_stingers.wav")
 
 
+def smooth(t, a, b):
+    x = np.clip((t - a) / (b - a), 0, 1)
+    return x * x * (3 - 2 * x)
+
+
+def score_gains(d):
+    """ScorePlayer stem targets for danger d (array)."""
+    return {"mus_tension_bed_loop": 0.55 + 0.45 * d, "mus_tension_pulse_loop": smooth(d, 0.22, 0.6),
+            "mus_tension_high_loop": smooth(d, 0.5, 0.85), "mus_tension_chase_loop": smooth(d, 0.8, 0.97)}
+
+
+def score_layer(m, danger, music=0.8, bank_vol=None):
+    bank_vol = bank_vol or {"mus_tension_bed_loop": 0.9, "mus_tension_pulse_loop": 0.8, "mus_tension_high_loop": 0.6, "mus_tension_chase_loop": 0.75}
+    n = len(m.x); tt = np.arange(n) / SR
+    d = danger(tt)
+    # rise 1.2/s, fall 0.12/s smoothing like the game
+    sm = np.empty(n); v = 0.0; dt = 1 / SR
+    for i in range(0, n, 256):
+        tgt = d[i]
+        v = min(tgt, v + 1.2 * dt * 256) if tgt > v else max(tgt, v - 0.12 * dt * 256)
+        sm[i:i + 256] = v
+    s0 = None
+    for name, g in score_gains(sm).items():
+        x = load(L(name)); reps = int(np.ceil(n / len(x))) + 1
+        m.x += np.concatenate([x] * reps)[:n] * (g * bank_vol[name] * music)[:, None]
+    return sm
+
+
+def chase():
+    m = Mix(45)
+    m.loop(L("amb_carpark_room_loop"), lambda t: 0.85 * 0.5 + 0 * t)
+    m.loop(L("amb_rain_far_loop"), lambda t: 0.6 * 0.5 + 0 * t)
+    m.loop(L("emit_fluoro_loop"), lambda t: 0.2 * 0.5 + 0 * t)
+    for t in np.arange(1, 44, 4.0): m.one("cp_drip", t + rng.uniform(0, 2), 0.35, rng.uniform(-0.8, 0.8))
+    # hunter distance (m) over time: far, closing, on top of you, losing you
+    dist = lambda t: np.interp(t, [0, 8, 16, 18, 26, 30, 36, 45], [30, 22, 10, 7, 3, 4, 14, 28])
+    gain = lambda t: 1.0 / (1 + (dist(t) / 3.0) ** 1.4)
+    m.loop(L("hunter_breath_calm_loop"), lambda t: 0.75 * gain(t) * (t < 17))
+    m.loop(L("hunter_breath_hard_loop"), lambda t: 0.85 * gain(t) * (t >= 17) * (t < 34))
+    t = 2.0; k = 0
+    while t < 44:
+        run = 17 <= t < 33
+        m.one("hunter_step_concrete", t, 0.95 * float(gain(t)), pan=0.35)
+        if k % 2 == 0: m.one("hunter_gear", t + 0.03, 0.5 * float(gain(t)), pan=0.35)
+        t += (0.42 if run else 0.75) * rng.uniform(0.96, 1.04); k += 1
+    m.one("hunter_scrape", 14.5, 0.8 * float(gain(14.5)), 0.4)
+    m.one("st_hunter_spotted", 17.0, 0.85); m.one("hunter_lockon", 17.2, 0.9 * float(gain(17.2)), 0.3)
+    m.one("hunter_bark", 18.0, 0.9 * float(gain(18)), 0.3)
+    alarm = load(bank("cp_alarm_loop")[1])
+    m.one("cp_alarm_arm", 22.0, 0.5, -0.5)
+    for i in range(3): m.add(alarm, 22.32 + i * len(alarm) / SR, 0.45 * (1 if i < 2 else 0.5), -0.5)
+    m.one("hunter_swing", 27.0, 1.0, 0.1); m.one("hunter_hit", 27.18, 0.9, 0.1); m.one("bodyfall", 27.3, 0.9)
+    m.one("st_downed", 27.5, 0.8)
+    m.one("hunter_exhale", 35.0, 0.6 * float(gain(35)), 0.5)
+    steps(m, lambda t: "concrete", 1.0, 16.5, 0.55, 0.9)
+    steps(m, lambda t: "concrete", 17.3, 27.0, 0.34, 0.95, hard=True)
+    danger = lambda t: np.interp(t, [0, 8, 14, 17, 17.01, 27, 30, 36, 45], [0.05, 0.25, 0.5, 0.55, 0.95, 1.0, 0.62, 0.4, 0.2])
+    score_layer(m, danger)
+    m.save("preview_chase.wav")
+
+
+def score():
+    m = Mix(60)
+    score_layer(m, lambda t: np.interp(t, [0, 10, 20, 30, 40, 60], [0.0, 0.3, 0.65, 0.95, 1.0, 0.0]))
+    m.save("preview_score.wav")
+
+
+def story():
+    m = Mix(40)
+    m.one("story_station", 0.0, 0.9)
+    for at, vid in ((3.5, "story_pa_00"), (7.0, "story_pa_01")):
+        v = os.path.join(VOICE, vid + ".wav")
+        if os.path.exists(v): m.add(load(v), at, 0.9)
+    m.one("story_blackout", 13.0, 1.0)
+    m.loop(L("amb_rain_open_loop"), lambda t: 0.5 * smooth(t, 18, 21))
+    m.one("phone_buzz", 21.0, 0.7, 0.3); m.one("torch_click", 23.0, 0.9, -0.2)
+    m.one("broadcast_chime_up", 25.0, 0.85)
+    t = 27.6
+    for i in range(3):
+        v = os.path.join(VOICE, f"story_bc_{i:02d}.wav")
+        if os.path.exists(v): m.add(load(v), t, 0.95); t += len(load(v)) / SR - 1.6
+    m.save("preview_story.wav")
+
+
+def vending():
+    fs = sorted(glob.glob(os.path.join(VOICE, "mall_*.wav")))
+    if not fs: print("  (no mall_* voice clips yet: skip preview_vending)"); return
+    m = Mix(sum(len(load(f)) / SR + 0.4 for f in fs) + 1)
+    m.loop(L("amb_city_hum_loop"), lambda t: 0.18 * 0.5 + 0 * t)
+    t = 0.3
+    for f in fs: m.add(load(f), t, 0.9); t += len(load(f)) / SR + 0.4
+    m.save("preview_vending.wav")
+
+
 if __name__ == "__main__":
-    for f in (alley, carpark, train, ledger, footsteps, ui_stingers):
-        f()
+    only = set(sys.argv[1:])
+    for f in (alley, carpark, train, ledger, footsteps, ui_stingers, chase, score, story, vending):
+        if not only or f.__name__ in only: f()

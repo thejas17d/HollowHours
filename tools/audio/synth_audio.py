@@ -802,19 +802,31 @@ def bank_file(name):
 GROUPS = {"rain": gen_rain, "air": gen_air, "emitters": gen_emitters, "foley": gen_foley, "ui": gen_ui, "stingers": gen_stingers, "loop": gen_loop, "carpark": gen_carpark}
 
 
+REC = os.path.join(ROOT, "art", "generated", "audio_rec")   # tools/audio/extra_audio.py (recorded layers + wave 3); wins over OUT
+
+
 def pack():
-    """Copy generated clips into the Unity project (git-ignored Art/Audio)."""
+    """Copy generated clips into the Unity project (git-ignored Art/Audio). Files of the same relative path in
+    art/generated/audio_rec (extra_audio.py) replace the synthetic ones."""
     n = 0
-    for dp, _, fs in os.walk(OUT):
-        for f in fs:
-            if not f.endswith(".wav") or "voice_raw" in dp:
-                continue
-            rel = os.path.relpath(os.path.join(dp, f), OUT)
-            dst = os.path.join(UNITY, rel.replace("redlight_drone_loop", "redlight_drone").replace("alarm_loop", "alarm").replace("shutter_loop", "shutter"))
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            if not os.path.exists(dst) or open(dst, "rb").read() != open(os.path.join(dp, f), "rb").read():
-                shutil.copyfile(os.path.join(dp, f), dst); n += 1
-    print(f"packed {n} changed clips -> {UNITY}")
+    srcs = {}
+    for root in (OUT, REC):
+        if not os.path.isdir(root):
+            continue
+        for dp, _, fs in os.walk(root):
+            for f in fs:
+                if not f.endswith(".wav") or "voice_raw" in dp:
+                    continue
+                rel = os.path.relpath(os.path.join(dp, f), root).replace("\\", "/")
+                if rel.startswith("Resources/"):   # LoopAudio / ProceduralSfx load these by exact id
+                    rel = rel.replace("redlight_drone_loop", "redlight_drone").replace("alarm_loop", "alarm").replace("shutter_loop", "shutter")
+                srcs[rel] = os.path.join(dp, f)
+    for rel, src in srcs.items():
+        dst = os.path.join(UNITY, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if not os.path.exists(dst) or open(dst, "rb").read() != open(src, "rb").read():
+            shutil.copyfile(src, dst); n += 1
+    print(f"packed {n} changed clips ({len(srcs)} total) -> {UNITY}")
 
 
 if __name__ == "__main__":

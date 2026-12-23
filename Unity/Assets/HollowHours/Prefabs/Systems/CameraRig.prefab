@@ -69,6 +69,10 @@ MonoBehaviour:
   autoAlignDelay: 1.1
   autoAlignRate: 55
   headHideDistance: 0.42
+  jumpFollow: 0.35
+  sprintFovKickTpp: 5
+  sprintFovKickFpp: 4
+  fovSmoothTime: 0.35
   fppPitchLimits: {x: -80, y: 80}
   fppFov: 60
   fppNear: 0.035
@@ -93,15 +97,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Player.InputHub
   joystickRadius: 112
   joystickDeadZone: 0.12
+  joystickOuterZone: 0.9
   sprintEnter: 0.97
   sprintExit: 0.82
   sprintDelay: 0.18
   joystickZone: 0.48
   touchDegPerPixelX: 0.16
   touchDegPerPixelY: 0.12
+  touchLookAccel: 0.35
+  touchAccelSpeeds: {x: 700, y: 2600}
+  hapticsOnButtons: 1
   mouseDegPerCount: 0.085
   padYawSpeed: 210
   padPitchSpeed: 140
+  padTurnBoost: 1.7
+  padTurnBoostDelay: 0.25
+  padTurnBoostTime: 0.35
   lockCursorOnPC: 1
 --- !u!1 &1476931225889107031
 GameObject:

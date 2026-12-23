@@ -8,8 +8,9 @@ Networking basics are in `NET.md`, and the design intent is in `GAME_DESIGN.md` 
 
 | Phase (`LoopPhase`) | Where | What happens | Ends when |
 |---|---|---|---|
+| `Prologue` (10) | hub | **Only the first night of a fresh group** where someone hasn't seen it (wave 3, director): the story opening — cold open, waking in the alley, the phone, the figure, the night broadcast that explains Lanterns, Grace and the red light (docs/STORY.md §2). Day 1's dawn is settled quietly (no card, no report). Clock 17:41 → 17:59. | `StoryDirector` finishes or the host holds Skip → **Dusk** |
 | `Dawn` | hub (Shibuya alley) | Day N begins. Every peer settles the night that just ended for its **own** survivor (`GameProgress.ApplyDawn`): if they cleared a trial they keep their Grace, if they lived through the night without one they lose 1 day, and a dead survivor is replaced by a new one with 3 days. Title card "夜明け / DAY N · DAWN" and a dawn report (your change plus everyone's Grace). Anyone now at Grace 0 gets the **red light**. | `dawnSeconds` (7 s) after the last red light finishes |
-| `Day` | hub | Placeholder for scavenging (later milestone). The HUD shows Day N and a 06:00 → 18:00 clock. The host can end the day early with "夜を待たない / End the day now". | `daySeconds` (45 s; `-hh-day`) or the host |
+| `Day` | hub | Placeholder for scavenging (later milestone). The HUD shows Day N and a 06:00 → 18:00 clock. The host can end the day early with "夜を待たない / End the day now". | `daySeconds` (**25 s** since wave 3 — 45 s had nothing in it; `-hh-day`) or the host |
 | `Dusk` | hub | The server rolls tonight's **Lanterns** (2–4). They light one by one down the alley, each a paper lantern in its House colour with a beam into the sky. | `duskSeconds` (6 s) |
 | `Night` | hub | **Choosing.** The Lantern board opens (cards). Players can also stand under a Lantern and hold to choose it. | the vote resolves (§3) |
 | `Chosen` | hub | The choice is announced (title card), then the trial scene loads for everyone. "Wait for dawn" reloads the hub instead. | `chosenSeconds` (4.5 s) |
@@ -173,11 +174,12 @@ lead (INBOX).
 
 ## 10. Dev / test switches
 
-`-hh-loop` (campaign; `-hh-dest X` = practice of X), `-hh-day <s>`, `-hh-vote first|dawn|<trialId>`, `-hh-nights <n>` (bots quit
+`-hh-loop` (campaign; `-hh-dest X` = practice of X), `-hh-prologue play|skip` (the opening; bots skip by default),
+`-hh-skip-at <beat>` (bot host skips the opening there), `-hh-capture <dir>` (windowed: screenshots of key moments), `-hh-day <s>`, `-hh-vote first|dawn|<trialId>`, `-hh-nights <n>` (bots quit
 after n nights), `-hh-grace <n>` (bots' fresh save), `-hh-keep-save`, `-hh-variants a,b|all`, `-hh-trial-scene greybox|<Scene>`.
-`python -I tools/net_smoke.py loop|redlight|full|death|solo [--variants …]` (see the script header). Log lines are tagged
+`python -I tools/net_smoke.py loop|redlight|full|death|solo|opening|opening2|skip [--variants …] [--capture <dir>]` (see the script header). Log lines are tagged
 `[HH][loop]`.
 
 ## 11. Tunables (`Data/Loop/LoopConfig.asset`)
-dawnSeconds 7 · daySeconds 45 · duskSeconds 6 · chosenSeconds 4.5 · voteSeconds 60 · majoritySeconds 10 · lanternsMin 2 /
+dawnSeconds 7 · daySeconds 25 · duskSeconds 6 · chosenSeconds 4.5 · voteSeconds 60 · majoritySeconds 10 · lanternsMin 2 /
 Max 4 · secondVariantChance 0.35 · redLightSeconds 9 · afterDeathSeconds 4.

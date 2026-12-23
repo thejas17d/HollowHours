@@ -1,0 +1,184 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a51a966582f62434a8ef88b267d093d3, type: 3}
+  m_Name: Amb_Alley
+  m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Audio.AmbienceProfile
+  sceneKeys:
+  - CityTest
+  - Alley
+  - District
+  - Street
+  priority: 0
+  defaultSurface: asphalt
+  puddleAmount: 0.35
+  wetWhenExposed: 0
+  beds:
+  - bank: amb_rain_open_loop
+    volume: 0.72
+    when: 1
+    pitch: 1
+  - bank: amb_rain_covered_loop
+    volume: 0.7
+    when: 2
+    pitch: 1
+  - bank: amb_rain_awning_loop
+    volume: 0.65
+    when: 3
+    pitch: 1
+  - bank: amb_city_hum_loop
+    volume: 0.55
+    when: 0
+    pitch: 1
+  - bank: amb_wind_loop
+    volume: 0.22
+    when: 0
+    pitch: 1
+  scatters:
+  - bank: drip_puddle
+    interval: {x: 1.5, y: 5}
+    distance: {x: 1.5, y: 6}
+    height: {x: 0, y: 0.2}
+    volume: 0.45
+    spatial: 1
+    when: 0
+    maxDistance: 40
+  - bank: drip_metal
+    interval: {x: 5, y: 13}
+    distance: {x: 2, y: 7}
+    height: {x: 1.2, y: 3}
+    volume: 0.3
+    spatial: 1
+    when: 0
+    maxDistance: 40
+  - bank: drip_concrete
+    interval: {x: 4, y: 10}
+    distance: {x: 1.5, y: 6}
+    height: {x: 0, y: 0.1}
+    volume: 0.35
+    spatial: 1
+    when: 0
+    maxDistance: 40
+  - bank: splash_near
+    interval: {x: 4, y: 11}
+    distance: {x: 1.2, y: 4}
+    height: {x: 0, y: 0.1}
+    volume: 0.4
+    spatial: 1
+    when: 2
+    maxDistance: 40
+  - bank: gust
+    interval: {x: 25, y: 60}
+    distance: {x: 0, y: 0}
+    height: {x: 0, y: 0}
+    volume: 0.4
+    spatial: 0
+    when: 0
+    maxDistance: 40
+  - bank: siren_far
+    interval: {x: 80, y: 200}
+    distance: {x: 0, y: 0}
+    height: {x: 0, y: 0}
+    volume: 0.3
+    spatial: 0
+    when: 0
+    maxDistance: 40
+  - bank: clank_far
+    interval: {x: 40, y: 100}
+    distance: {x: 0, y: 0}
+    height: {x: 0, y: 0}
+    volume: 0.25
+    spatial: 0
+    when: 0
+    maxDistance: 40
+  - bank: crow
+    interval: {x: 240, y: 520}
+    distance: {x: 25, y: 55}
+    height: {x: 10, y: 20}
+    volume: 0.4
+    spatial: 1
+    when: 0
+    maxDistance: 90
+  - bank: shutter_rattle
+    interval: {x: 30, y: 80}
+    distance: {x: 7, y: 18}
+    height: {x: 0.5, y: 2}
+    volume: 0.35
+    spatial: 1
+    when: 0
+    maxDistance: 40
+  - bank: can_roll
+    interval: {x: 60, y: 150}
+    distance: {x: 4, y: 11}
+    height: {x: 0, y: 0.1}
+    volume: 0.35
+    spatial: 1
+    when: 0
+    maxDistance: 40
+  - bank: train_far
+    interval: {x: 110, y: 260}
+    distance: {x: 0, y: 0}
+    height: {x: 0, y: 0}
+    volume: 0.3
+    spatial: 0
+    when: 0
+    maxDistance: 40
+  - bank: heli_far
+    interval: {x: 300, y: 620}
+    distance: {x: 0, y: 0}
+    height: {x: 0, y: 0}
+    volume: 0.25
+    spatial: 0
+    when: 1
+    maxDistance: 40
+  emitters:
+  - name: vending
+    bank: emit_vending_loop
+    match: 0
+    color: {r: 0.85, g: 0.93, b: 1, a: 1}
+    colorTolerance: 0.02
+    minSaturation: 0.5
+    maxSaturation: 0.25
+    nameContains: 
+    volume: 0.75
+    minDistance: 1.2
+    maxDistance: 9
+    maxVoices: 2
+    everyNth: 1
+    oneShotBank: vending_clunk
+    oneShotInterval: {x: 45, y: 110}
+  - name: neon
+    bank: emit_neon_loop
+    match: 1
+    color: {r: 1, g: 1, b: 1, a: 1}
+    colorTolerance: 0.05
+    minSaturation: 0.55
+    maxSaturation: 0.25
+    nameContains: 
+    volume: 0.3
+    minDistance: 0.8
+    maxDistance: 6
+    maxVoices: 3
+    everyNth: 2
+    oneShotBank: 
+    oneShotInterval: {x: 40, y: 90}
+  walls:
+  - bank: emit_gutter_loop
+    volume: 0.45
+    maxWallDistance: 6
+    minDistance: 1
+    maxDistance: 9
+  music: 
+  musicVolume: 0.5
+  scoreVolume: 0
+  reverbSendDb: -9
+  reverbDecay: 0.9
+  reverbRoom: -1200

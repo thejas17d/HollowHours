@@ -109,6 +109,48 @@ def tube(x, rr):
     return D.level(y, peak=-3) + lid
 
 
+def broadcast(x, rr):
+    """The night broadcast: the city's outdoor loudspeakers (防災無線-style horns on poles). A hard horn band, drive,
+    then the same voice from three more horns streets away (0.31 / 0.74 / 1.32 s later, duller and quieter) and a long
+    wash off the buildings. Leaves room before the line for the chime that the story plays."""
+    pre, post = 0.25, 2.8
+    n = n_of(pre) + len(x) + n_of(post)
+    v = np.zeros(n); v[n_of(pre):n_of(pre) + len(x)] = x
+    v = D.filt(v, lambda f: band(f, 330, 3800, 3) * peak(f, 1500, 1.5, 5) * peak(f, 2900, 2, 3))
+    v = drive(v, 2.4)
+    y = v.copy()
+    for d, g, lp in ((0.31, 0.42, 2600), (0.74, 0.28, 1900), (1.32, 0.16, 1400)):
+        y += g * D.filt(delay(v, d, n), lambda f, lp=lp: band(f, 300, lp))
+    y = D.space(y, "city", 0.35, rr, tail=False)
+    hum = np.sin(2 * np.pi * 100 * t_axis(n)) * 10 ** (-52 / 20) * np.clip((t_axis(n) - 0.05) / 0.1, 0, 1)
+    return D.level(y, peak=-3) + hum
+
+
+def station(x, rr):
+    """Station platform PA: ceiling speakers along a platform (several delays), a big hard hall."""
+    pre, post = 0.2, 1.8
+    n = n_of(pre) + len(x) + n_of(post)
+    v = np.zeros(n); v[n_of(pre):n_of(pre) + len(x)] = x
+    v = D.filt(v, lambda f: band(f, 300, 5500, 2.5) * peak(f, 2400, 1.2, 4))
+    v = drive(v, 1.6)
+    y = v + 0.5 * delay(v, 0.028, n) + 0.32 * delay(v, 0.061, n) + 0.2 * delay(v, 0.097, n)
+    y = D.space(y, "street", 0.38, rr, tail=False)
+    return D.level(y, peak=-3)
+
+
+def mall(x, rr):
+    """Underground mall PA: soft ceiling speakers, a long tiled concourse, mains hum."""
+    pre, post = 0.3, 1.4
+    n = n_of(pre) + len(x) + n_of(post)
+    v = np.zeros(n); v[n_of(pre):n_of(pre) + len(x)] = x
+    v = D.filt(v, lambda f: band(f, 260, 6000, 2) * peak(f, 2200, 1, 3))
+    v = drive(v, 1.3)
+    y = v + 0.4 * delay(v, 0.019, n) + 0.25 * delay(v, 0.043, n)
+    y = D.space(y, "carpark", 0.28, rr, tail=False)
+    hum = np.sin(2 * np.pi * 100 * t_axis(n)) * 10 ** (-58 / 20)
+    return D.level(y, peak=-3) + hum
+
+
 def main():
     lines = json.load(open(os.path.join(ROOT, "tools", "audio", "voice_lines.json"), encoding="utf-8"))
     want = set(sys.argv[1:])
@@ -124,7 +166,8 @@ def main():
         x = D.resample(x, sr, SR)
         rr = Rng(900 + i)
         role = l.get("role", "pa")
-        y = loudspeaker(x, rr) if role == "speaker" else tube(x, rr) if role == "clerk" else pa(x, rr, alarm=(role == "alarm"))
+        fx = {"speaker": loudspeaker, "clerk": tube, "guide": broadcast, "station": station, "mall": mall}.get(role)
+        y = fx(x, rr) if fx else pa(x, rr, alarm=(role == "alarm"))
         y = D.level(D.fade(y, 0.002, 0.05), peak=-1.5)
         y = D.resample(y, SR, OUT_SR)
         D.write_wav(os.path.join(OUT, l["id"] + ".wav"), np.clip(y, -1, 1), OUT_SR)

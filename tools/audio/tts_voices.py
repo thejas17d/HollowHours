@@ -70,6 +70,12 @@ ROLE_VOICE = {
     "speaker": ("kokoro", "jm_kumo", 0.85),
     # Ledger: 番頭 the Clerk — polite, unhurried older man through a brass speaking tube (only male Kokoro voice)
     "clerk": ("kokoro", "jm_kumo", 0.8),
+    # wave 3: 夜間放送 the night broadcast (director: calm, polite, slightly too pleasant woman = jf_alpha, unhurried —
+    # the same voice as the train PA, which is the point), the station PA of the cold open, and the underground mall's
+    # PA 館内放送 (Vending: a different, brighter woman's voice)
+    "guide": ("kokoro", "jf_alpha", 0.86),
+    "station": ("kokoro", "jf_alpha", 0.95),
+    "mall": ("kokoro", "jf_nezumi", 0.95),
 }
 # Alternate takes: line id -> list of (engine, voice, speed, tag).  HTS: speed + half_tone.
 ALTS = {

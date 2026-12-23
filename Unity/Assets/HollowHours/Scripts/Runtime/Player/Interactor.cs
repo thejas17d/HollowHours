@@ -102,6 +102,7 @@ namespace HollowHours.Player
         void StartHold(IInteractable it)
         {
             _holding = it; _holdT = 0f;
+            PlayerHaptics.Play(HapticKind.Tick);
             SetBusy(float.MaxValue, PointOf(it));
             if (_anim != null)
             {
@@ -128,6 +129,7 @@ namespace HollowHours.Player
 
         void SafeInteract(IInteractable it)
         {
+            PlayerHaptics.Play(HapticKind.Click);
             try { it.Interact(gameObject); } catch (System.Exception e) { Debug.LogException(e); }
             Interacted?.Invoke(it);
         }

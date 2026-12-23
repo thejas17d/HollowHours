@@ -9,6 +9,21 @@ using UnityEngine;
 namespace HollowHours.Player
 {
     public enum MoveMode { Normal = 0, Downed = 1, Busy = 2, Disabled = 3 }
+    /// <summary>Standing = short crouch anticipation before take-off (synced to the animation); Moving = instant leap.</summary>
+    public enum JumpKind { Standing = 0, Moving = 1 }
+    /// <summary>How a touch-down reads (from the real drop height and speed). Same numbers as the Animator's LandKind.</summary>
+    public enum LandKind { Soft = 0, Light = 1, Heavy = 2, Roll = 3 }
+
+    public struct LandInfo
+    {
+        /// <summary>Vertical speed at touch-down (m/s, positive).</summary>
+        public float Impact;
+        /// <summary>Highest point of the air time minus the landing height (m).</summary>
+        public float Drop;
+        public float PlanarSpeed;
+        public float AirTime;
+        public LandKind Kind;
+    }
 
     public struct FootstepInfo
     {
@@ -30,7 +45,7 @@ namespace HollowHours.Player
         public float walkSpeed = 1.4f;
         public float runSpeed = 3.2f;
         public float sprintSpeed = 5.2f;
-        public float crouchSpeed = 1.0f;
+        public float crouchSpeed = 0.9f;
         public float crawlSpeed = 0.5f;
         [Tooltip("Max speed when moving sideways relative to the body (strafe run clip tops out here).")]
         public float strafeSpeedCap = 2.3f;
@@ -48,14 +63,46 @@ namespace HollowHours.Player
         public float airAccel = 3.5f;
 
         [Header("Jump / gravity")]
+        [Tooltip("Gravity while rising (m/s²).")]
         public float gravity = -18f;
-        public float jumpHeight = 0.62f;
+        [Tooltip("Gravity multiplier while falling: a quicker, weightier descent than the rise.")]
+        public float fallGravityMultiplier = 1.5f;
+        [Tooltip("Near the top of a jump (|vy| below this) gravity is scaled by apexHangMultiplier: a short, readable hang.")]
+        public float apexHangSpeed = 1.0f;
+        [Range(0.2f, 1f)] public float apexHangMultiplier = 0.7f;
+        [Tooltip("Rise (m) of a full standing jump (held): a grounded hop, not a platformer leap.")]
+        public float jumpHeight = 0.5f;
+        [Tooltip("Rise (m) of a full jump at sprint speed (momentum): interpolated from standJumpMaxSpeed to sprintSpeed.")]
+        public float sprintJumpHeight = 0.62f;
+        [Tooltip("Keyboard / pad: letting go of jump early gives a lower jump. Touch always jumps full height.")]
+        public bool variableJumpHeight = true;
+        [Tooltip("Variable height: letting go of jump while still rising (after minJumpHold) multiplies gravity by this.")]
+        public float jumpReleaseGravityMultiplier = 1.8f;
+        [Tooltip("A jump shorter than this is never cut (a quick tap on the phone still gives a proper jump).")]
+        public float minJumpHold = 0.14f;
+        [Tooltip("Standing jumps: crouch this long (s) before the feet leave the floor. The JumpStand animation's push-off is cut to match.")]
+        public float standJumpDelay = 0.12f;
+        [Tooltip("Below this planar speed (m/s) a jump is a standing jump.")]
+        public float standJumpMaxSpeed = 1.0f;
         public float maxFallSpeed = -32f;
         public float coyoteTime = 0.12f;
         public float jumpBuffer = 0.16f;
         [Tooltip("Keep the ground's velocity when leaving a moving platform (physically right; makes car-to-car jumps honest).")]
         public bool inheritPlatformVelocity = true;
+        [Tooltip("Turn smoothing (s) while airborne: you can steer a jump, not spin in it.")]
+        public float airTurnSmoothTime = 0.22f;
 
+        [Header("Landing")]
+        [Tooltip("Drop (m) from the top of the air time at or above which the landing is Light (visible knee bend clip).")]
+        public float lightLandDrop = 0.85f;
+        [Tooltip("Drop (m) at or above which the landing is Heavy (clip + short slow-down) — or a Roll when running and the Animator has one.")]
+        public float heavyLandDrop = 1.8f;
+        [Tooltip("Heavy landing: seconds of reduced speed, and the speed factor at the start of it.")]
+        public float heavyLandRecovery = 0.4f;
+        [Range(0f, 1f)] public float heavyLandSpeedFactor = 0.25f;
+        [Tooltip("Roll instead of a heavy landing when the planar speed at touch-down is at least this (m/s).")]
+        public float rollMinSpeed = 2.6f;
+        public float rollDrop = 1.8f;
         [Header("Capsule")]
         public float standHeight = 1.75f;
         public float crouchHeight = 1.15f;
@@ -67,6 +114,8 @@ namespace HollowHours.Player
 
         [Header("Turning (third person)")]
         public float turnSmoothTime = 0.085f;
+        [Tooltip("Turn smoothing at sprint speed (wider, weightier arcs when fast).")]
+        public float sprintTurnSmoothTime = 0.13f;
         public float maxTurnSpeed = 900f;
 
         [Header("Footsteps")]
@@ -90,12 +139,17 @@ namespace HollowHours.Player
         public Vector3 Velocity { get; private set; }
         public bool Grounded { get; private set; }
         public bool Crouching { get; private set; }
+        /// <summary>Raised at take-off (the feet leave the ground).</summary>
         public event Action Jumped;
         // ---------------------------------------------------------------- extras
         public event Action<MoveMode, MoveMode> ModeChanged;
         public event Action<FootstepInfo> Footstep;
         /// <summary>Vertical speed at touchdown (m/s, positive).</summary>
         public event Action<float> Landed;
+        /// <summary>Raised when a jump begins: at the press for standing jumps (anticipation), together with Jumped for moving ones.</summary>
+        public event Action<JumpKind> JumpStarted;
+        /// <summary>Every touch-down after real air time (> 0.12 s), with the classification the animation uses.</summary>
+        public event Action<LandInfo> LandedInfo;
         /// <summary>Raised by Teleport with the position delta (camera uses it to warp without damping).</summary>
         public event Action<Vector3> Teleported;
         public bool Sprinting { get; private set; }
@@ -121,6 +175,20 @@ namespace HollowHours.Player
         public CharacterController Controller => _cc;
         /// <summary>Speed (m/s) the motor is accelerating toward this frame (diagnostics / UI).</summary>
         public float TargetSpeed { get; private set; }
+        /// <summary>True during a standing jump's anticipation (crouching, about to take off).</summary>
+        public bool JumpPending => _jumpPending;
+        /// <summary>Seconds since we left the ground (0 while grounded).</summary>
+        public float AirTime => _airTime;
+        /// <summary>Highest point (world y) of the current / last air time.</summary>
+        public float AirPeakY => _airPeakY;
+        /// <summary>The last touch-down.</summary>
+        public LandInfo LastLand { get; private set; }
+        /// <summary>Set by PlayerAnimatorDriver: the Animator has a Roll state (else long running drops are Heavy).</summary>
+        public bool RollAvailable { get; set; }
+        /// <summary>0..1: how much a heavy landing still slows us (1 = just landed).</summary>
+        public float LandRecovery => heavyLandRecovery > 0f ? Mathf.Clamp01((_recoverUntil - Time.time) / heavyLandRecovery) : 0f;
+        /// <summary>True while the current air time began with a jump (vs. walking off a ledge).</summary>
+        public bool InJump => _inJump;
 
         CharacterController _cc;
         Vector3 _planar;           // m/s, world XZ
@@ -134,6 +202,10 @@ namespace HollowHours.Player
         Vector3 _remoteLastPos; float _remoteLastYaw; bool _remoteInit;
         float _lastYaw;
         float _airTime; float _minVyInAir;
+        bool _jumpPending; float _pendingLaunchTime; JumpKind _pendingKind;
+        bool _inJump; float _airPeakY; float _recoverUntil = -10f;
+        Vector3 _airRef;   // horizontal velocity of the ground we left (air control is relative to it)
+        float _supportY;   // height of the ground contact the last frame we stood (the ledge top, even while rolling off its edge)
 
         InputHub Hub => InputHub.Instance;
 
@@ -170,6 +242,7 @@ namespace HollowHours.Player
             if (was) _cc.enabled = true;
             Physics.SyncTransforms();
             _planar = Vector3.zero; _vy = 0; Velocity = Vector3.zero; PlatformVelocity = Vector3.zero;
+            _jumpPending = false; _inJump = false; _airTime = 0f; _airPeakY = pos.y; _supportY = pos.y; _recoverUntil = -10f;
             _hasPlatform = false; _platform = null;
             ViewYaw = transform.eulerAngles.y; _lastYaw = ViewYaw;
             _remoteInit = false;
@@ -227,6 +300,8 @@ namespace HollowHours.Player
             // body-relative caps (only matter when the body doesn't turn toward the move: FPP, holds, aiming)
             if (mag > 0.001f && (FaceView || FaceTarget.HasValue) && _mode == MoveMode.Normal)
                 speed = Mathf.Min(speed, DirectionalCap(wish.normalized));
+            float rec = LandRecovery;
+            if (rec > 0f) speed *= Mathf.Lerp(1f, heavyLandSpeedFactor, rec * rec);
             Vector3 target = mag > 0.001f ? wish.normalized * speed : Vector3.zero;
             TargetSpeed = target.magnitude;
             Sprinting = sprintIn && mag > 0.5f && Grounded && _mode == MoveMode.Normal;
@@ -243,9 +318,12 @@ namespace HollowHours.Player
             }
             else if (target.sqrMagnitude > 1e-4f)
             {
-                // air control: steer, but never gain speed beyond what we had (or run speed)
-                float cap = Mathf.Max(_planar.magnitude, runSpeed * 0.6f);
-                _planar = Vector3.ClampMagnitude(Vector3.MoveTowards(_planar, target, airAccel * dt), cap);
+                // air control: steer, but never gain speed beyond what we had (or run speed). Relative to the ground we
+                // jumped from (a moving car), so steering never "brakes" the velocity we inherited from it.
+                Vector3 rel = _planar - _airRef;
+                float cap = Mathf.Max(rel.magnitude, runSpeed * 0.6f);
+                rel = Vector3.ClampMagnitude(Vector3.MoveTowards(rel, target, airAccel * dt), cap);
+                _planar = rel + _airRef;
             }
 
             // steep slope: slide down and don't climb
@@ -262,18 +340,46 @@ namespace HollowHours.Player
             // ---------------- vertical
             bool jumped = false;
             bool coyote = Time.time - _lastGroundedTime <= coyoteTime && Time.time - _lastJumpTime > 0.25f;
-            if (jumpBuffered && (Grounded || coyote) && _mode == MoveMode.Normal && !Crouching && HasHeadroom(0.25f))
+            bool canJump = _mode == MoveMode.Normal && !Crouching;
+            if (_jumpPending)
             {
-                _vy = Mathf.Sqrt(2f * -gravity * jumpHeight);
-                if (inheritPlatformVelocity && _hasPlatform) _planar += new Vector3(PlatformVelocity.x, 0, PlatformVelocity.z);
-                _lastJumpPressTime = -10f; _lastJumpTime = Time.time;
-                Grounded = false; jumped = true;
-                ReleasePlatform();
-                Jumped?.Invoke();
+                // standing jump anticipation: take off when the crouch is done; cancel if we lost the ground or can't jump
+                if (!canJump || (!Grounded && !coyote)) _jumpPending = false;
+                else if (Time.time >= _pendingLaunchTime)
+                {
+                    _jumpPending = false;
+                    if (HasHeadroom(0.25f)) { Launch(); jumped = true; }
+                }
+            }
+            else if (jumpBuffered && (Grounded || coyote) && canJump && HasHeadroom(0.25f))
+            {
+                _lastJumpPressTime = -10f;
+                float ownSpeed = new Vector2(_planar.x, _planar.z).magnitude;
+                bool standing = Grounded && standJumpDelay > 0.001f && ownSpeed < standJumpMaxSpeed && TargetSpeed < standJumpMaxSpeed;
+                if (standing)
+                {
+                    _jumpPending = true; _pendingKind = JumpKind.Standing; _pendingLaunchTime = Time.time + standJumpDelay;
+                    JumpStarted?.Invoke(JumpKind.Standing);
+                }
+                else
+                {
+                    JumpStarted?.Invoke(JumpKind.Moving);
+                    Launch(); jumped = true;
+                }
             }
             if (Grounded && !jumped && _vy < 0f) _vy = -2f; // keep pressed onto the ground
             float vyStart = _vy;
-            _vy = Mathf.Max(_vy + gravity * dt, maxFallSpeed);
+            float g = gravity;
+            if (!Grounded || jumped)
+            {
+                // variable height only where a button has travel (keys / pad); a phone tap always gives the full jump
+                bool held = !variableJumpHeight || hub == null || hub.JumpHeld || hub.Scheme == InputScheme.Touch;
+                if (_vy < 0f) g *= fallGravityMultiplier;
+                else if (_inJump && !held && Time.time - _lastJumpTime > minJumpHold) g *= jumpReleaseGravityMultiplier; // short hop
+                else if (_inJump && _vy < apexHangSpeed) g *= apexHangMultiplier;
+                if (_inJump && _vy < 0f && _vy > -apexHangSpeed) g *= apexHangMultiplier;
+            }
+            _vy = Mathf.Max(_vy + g * dt, maxFallSpeed);
             if (_mode == MoveMode.Disabled) { _planar = Vector3.zero; if (Grounded) _vy = -2f; vyStart = _vy; }
             // average of start/end velocity = exact parabola, so jump height/airtime don't depend on frame rate
             float vyMove = 0.5f * (vyStart + _vy);
@@ -294,7 +400,7 @@ namespace HollowHours.Player
             }
             if (groundedNow && probe)
             {
-                _groundNormal = hit.normal; _groundCollider = hit.collider;
+                _groundNormal = hit.normal; _groundCollider = hit.collider; _supportY = hit.point.y;
             }
             else if (!groundedNow) { _groundCollider = null; _groundNormal = Vector3.up; }
 
@@ -311,12 +417,33 @@ namespace HollowHours.Player
             if (groundedNow && !Grounded)
             {
                 float impact = -_minVyInAir;
-                if (_airTime > 0.12f) Landed?.Invoke(impact);
+                if (_airTime > 0.12f)
+                {
+                    float drop = Mathf.Max(0f, _airPeakY - transform.position.y);
+                    float ps = new Vector2(_planar.x, _planar.z).magnitude;
+                    var kind = drop >= heavyLandDrop ? (RollAvailable && ps >= rollMinSpeed && drop >= rollDrop && _mode == MoveMode.Normal ? LandKind.Roll : LandKind.Heavy)
+                             : drop >= lightLandDrop ? LandKind.Light : LandKind.Soft;
+                    if (_mode == MoveMode.Downed) kind = LandKind.Soft;
+                    if (kind == LandKind.Heavy) _recoverUntil = Time.time + heavyLandRecovery;
+                    LastLand = new LandInfo { Impact = impact, Drop = drop, PlanarSpeed = ps, AirTime = _airTime, Kind = kind };
+                    Landed?.Invoke(impact);
+                    LandedInfo?.Invoke(LastLand);
+                }
                 if (_airTime > 0.25f) RaiseStep(Mathf.Clamp01(impact / 8f) * 0.6f + 0.4f, true);
                 _vy = -2f;
+                _inJump = false;
+                // back on the ground: our own velocity is relative to the new ground again
+                if (_airRef.sqrMagnitude > 0f) { _planar -= _airRef; _airRef = Vector3.zero; }
             }
-            if (!groundedNow) { _airTime += dt; _minVyInAir = Mathf.Min(_minVyInAir, _vy); }
-            else { _airTime = 0; _minVyInAir = 0; _lastGroundedTime = Time.time; }
+            if (!groundedNow)
+            {
+                // walked off a ledge: count the fall from the ledge top (the capsule's round bottom has already slid
+                // some way down the edge by the time it lets go)
+                if (Grounded && !jumped) _airPeakY = Mathf.Max(transform.position.y, _supportY);
+                _airTime += dt; _minVyInAir = Mathf.Min(_minVyInAir, _vy);
+                _airPeakY = Mathf.Max(_airPeakY, transform.position.y);
+            }
+            else { _airTime = 0; _minVyInAir = 0; _lastGroundedTime = Time.time; _airPeakY = transform.position.y; }
             Grounded = groundedNow;
 
             // platform bookkeeping (after our own move)
@@ -346,8 +473,10 @@ namespace HollowHours.Player
                 if (face != Vector3.zero)
                 {
                     targetYaw = Quaternion.LookRotation(face).eulerAngles.y;
-                    // slower turning while crawling, snappier while sprinting
-                    float st = _mode == MoveMode.Downed ? 0.35f : turnSmoothTime;
+                    // slow turning while crawling, wider arcs at sprint speed, steer-only in the air
+                    float st = _mode == MoveMode.Downed ? 0.35f
+                             : !Grounded ? airTurnSmoothTime
+                             : Mathf.Lerp(turnSmoothTime, sprintTurnSmoothTime, Mathf.InverseLerp(runSpeed, sprintSpeed, PlanarSpeed));
                     yaw = Mathf.SmoothDampAngle(yaw, targetYaw, ref _turnVel, st, maxTurnSpeed, dt);
                 }
                 else _turnVel = Mathf.MoveTowards(_turnVel, 0, 2000f * dt);
@@ -357,6 +486,32 @@ namespace HollowHours.Player
             _lastYaw = yaw;
 
             UpdateFootsteps(dt);
+        }
+
+        /// <summary>Take-off: exact launch speed for jumpHeight under the rising gravity (+ the apex hang, solved below).</summary>
+        void Launch()
+        {
+            float sp = new Vector2(_planar.x, _planar.z).magnitude;
+            _vy = JumpLaunchSpeed(Mathf.Lerp(jumpHeight, Mathf.Max(jumpHeight, sprintJumpHeight), Mathf.InverseLerp(standJumpMaxSpeed, sprintSpeed, sp)));
+            _airRef = inheritPlatformVelocity && _hasPlatform ? new Vector3(PlatformVelocity.x, 0, PlatformVelocity.z) : Vector3.zero;
+            _planar += _airRef;
+            _lastJumpPressTime = -10f; _lastJumpTime = Time.time;
+            _inJump = true; _airPeakY = transform.position.y;
+            Grounded = false;
+            ReleasePlatform();
+            Jumped?.Invoke();
+        }
+
+        /// <summary>Launch speed so the apex is jumpHeight with the apex hang (gravity × apexHangMultiplier below apexHangSpeed).</summary>
+        public float JumpLaunchSpeed() => JumpLaunchSpeed(jumpHeight);
+
+        /// <summary>Launch speed for a given rise (m).</summary>
+        public float JumpLaunchSpeed(float height)
+        {
+            float g = -gravity, vh = Mathf.Max(0f, apexHangSpeed), k = Mathf.Clamp(apexHangMultiplier, 0.05f, 1f);
+            float hangRise = vh * vh / (2f * g * k);              // height gained while |vy| < vh
+            if (height <= hangRise) return Mathf.Sqrt(2f * g * k * height);
+            return Mathf.Sqrt(vh * vh + 2f * g * (height - hangRise));
         }
 
         // ---------------------------------------------------------------- remote copies

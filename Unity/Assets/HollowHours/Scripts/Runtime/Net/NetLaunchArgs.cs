@@ -24,6 +24,9 @@ namespace HollowHours.Net
     ///   -hh-variants &lt;a,b|all&gt;       force trial variants (any mode)
     ///   -hh-trial-scene &lt;greybox|Scene&gt;  load this scene for the chosen trial (greybox = "&lt;Scene&gt;_Greybox")
     ///   -hh-grace &lt;n&gt;                bots start with n days of Grace; -hh-keep-save keeps the bot save between runs
+    ///   -hh-prologue &lt;play|skip&gt;    force the campaign opening on/off (default: a fresh group plays it; bots skip it)
+    ///   -hh-capture &lt;dir&gt;            windowed runs: screenshot every key moment (story beats, loop phases, trial events) into dir
+    ///   -hh-skip-at &lt;beat&gt;            bots: the host skips the opening when this beat starts (ColdOpen|Wake|Explore|Watcher|Broadcast)
     /// </summary>
     public static class NetLaunchArgs
     {
@@ -43,6 +46,7 @@ namespace HollowHours.Net
         public static int Nights = 1, StartGrace;
         public static string Vote = "first", Variants, TrialScene;
         public static float ShotEvery = 5f;
+        public static string Prologue, CaptureDir, SkipAt;
         static bool _parsed;
 
         public static void Parse()
@@ -78,12 +82,15 @@ namespace HollowHours.Net
                     case "-hh-vote": Vote = (next ?? "first").ToLowerInvariant(); i++; break;
                     case "-hh-variants": Variants = next; i++; break;
                     case "-hh-trial-scene": TrialScene = next; i++; break;
+                    case "-hh-prologue": Prologue = next; i++; break;
+                    case "-hh-capture": CaptureDir = next; i++; break;
+                    case "-hh-skip-at": SkipAt = next; i++; break;
                     case "-hh-distance": float.TryParse(next, NumberStyles.Float, CultureInfo.InvariantCulture, out Distance); i++; break;
                     default: continue;
                 }
                 Any = true;
             }
-            if (Any) NetLog.Info($"launch args: solo={Solo} host={Host} join={JoinIp} port={Port} dest={Dest} wait={Wait} bot={Bot} scenario={Scenario} quit={QuitAfter} loop={Loop} day={DaySeconds} nights={Nights} vote={Vote} variants={Variants} trialScene={TrialScene} grace={StartGrace}");
+            if (Any) NetLog.Info($"launch args: solo={Solo} host={Host} join={JoinIp} port={Port} dest={Dest} wait={Wait} bot={Bot} scenario={Scenario} quit={QuitAfter} loop={Loop} day={DaySeconds} nights={Nights} vote={Vote} variants={Variants} trialScene={TrialScene} grace={StartGrace} prologue={Prologue} capture={CaptureDir} skipAt={SkipAt}");
         }
     }
 

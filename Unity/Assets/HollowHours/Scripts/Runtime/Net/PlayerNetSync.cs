@@ -99,6 +99,7 @@ namespace HollowHours.Net
             Link.SetSurvivor(now);
             ApplyVitals(Vitals != null ? Vitals.State : VitalState.Alive);
             if (IsOwner) RigLink.AttachLocalPlayer(transform); // re-attach: the eye anchor changed with the Visual
+            if (IsOwner && SessionService.SurvivorChoice != now && NetLaunchArgs.Survivor < 0) SessionService.SurvivorChoice = now; // the new survivor is who you are now
         }
 
         void OnVitals(VitalState prev, VitalState now) => ApplyVitals(now);

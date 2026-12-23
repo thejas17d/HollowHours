@@ -168,6 +168,8 @@ namespace HollowHours.Character
             foreach (var r in renderers) if (r != null) r.enabled = visible;
             _visible = visible;
             if (torch != null) torch.enabled = visible && _torchOn;
+            var cs = GetComponent<ContactShadow>();
+            if (cs != null) cs.SetVisible(visible);
         }
 
         // animation event on the strike clips (CharacterBuilder: "OnStrikeImpact", intParameter = strike type)

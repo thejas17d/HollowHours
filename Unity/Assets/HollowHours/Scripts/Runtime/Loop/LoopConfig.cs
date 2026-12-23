@@ -10,7 +10,7 @@ namespace HollowHours.Loop
 
         [Header("Day / night (seconds)")]
         [Tooltip("Dawn report card before the day starts.")] public float dawnSeconds = 7f;
-        [Tooltip("Placeholder day (scavenging comes later). The host can end it early.")] public float daySeconds = 45f;
+        [Tooltip("Placeholder day (scavenging comes later). The host can end it early.")] public float daySeconds = 25f;
         [Tooltip("Night falls: the Lanterns light one by one.")] public float duskSeconds = 6f;
         [Tooltip("The chosen Lantern is announced, then everyone loads in.")] public float chosenSeconds = 4.5f;
 

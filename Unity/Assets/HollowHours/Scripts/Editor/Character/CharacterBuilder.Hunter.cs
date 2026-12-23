@@ -72,8 +72,11 @@ namespace HollowHours.EditorTools
             cloth.SetTexture("_BumpMap", cn); SetToggle(cloth, "_UseNormalMap", "_NORMALMAP", cn != null);
             SetToggle(cloth, "_UseDetail", "_DETAIL", false);
             cloth.SetFloat("_BumpScale", 1f); cloth.SetFloat("_Metallic", 1f); cloth.SetFloat("_Smoothness", 0.8f);
-            cloth.SetFloat("_OcclusionStrength", 1f); cloth.SetFloat("_SheenStrength", 0.2f);
-            cloth.SetFloat("_WetResponse", 0.55f); cloth.SetFloat("_WetDarken", 0.3f);
+            // wave 3 readability: v0.2 read as a black cut-out. Lift the near-black albedo a little, more grazing sheen
+            // (rim from the baked GI = the city light outlines him) and a stronger wet sheen on the rain gear
+            cloth.SetColor("_BaseColor", new Color(1.25f, 1.25f, 1.3f, 1f));
+            cloth.SetFloat("_OcclusionStrength", 1f); cloth.SetFloat("_SheenStrength", 0.5f);
+            cloth.SetFloat("_WetResponse", 0.75f); cloth.SetFloat("_WetDarken", 0.15f);
             cloth.SetFloat("_Cull", (float)CullMode.Back); cloth.renderQueue = (int)RenderQueue.Geometry;
             var visor = LoadOrCreateMaterial("hunter_Visor", shader);   // smoked polycarbonate: near-black, mirror-smooth
             SetModel(visor, 0);
@@ -211,6 +214,7 @@ namespace HollowHours.EditorTools
                 }
 
                 SetupLods(inst, new Renderer[] { body, pipeR }, new Renderer[] { body1, pipeR }, facts.height);
+                AddContactShadow(inst, anim);   // wave 3: grounds him in the probe-lit scenes
                 var vis = inst.AddComponent<HunterVisuals>();
                 vis.EditorSetup(anim, head, torch, pipe, new Renderer[] { body, body1, pipeR }.Where(r => r != null).ToArray(), facts.height, beamR);
                 PrefabUtility.SaveAsPrefabAsset(inst, HunterPrefabPath);

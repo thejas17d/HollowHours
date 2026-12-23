@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HollowHours.UI.UITheme
   sans: {fileID: 11400000, guid: 06e6cda754be87447adfac09cd7f8d43, type: 2}
   serif: {fileID: 11400000, guid: 4218028f7c008cc40b69e63598c39e67, type: 2}
+  sansShadow: {fileID: 2100000, guid: 48c517c61e074744ba76fd57c9322630, type: 2}
   text: {r: 0.9098039, g: 0.9019608, b: 0.88235295, a: 1}
   textDim: {r: 0.9098039, g: 0.9019608, b: 0.88235295, a: 0.6117647}
   accent: {r: 0.78431374, g: 0.15686275, b: 0.22745098, a: 1}
@@ -36,3 +37,9 @@ MonoBehaviour:
   iconPause: {fileID: 21300000, guid: d330cc953a1de7e4db6f6758b48fdec0, type: 3}
   iconAction: {fileID: 21300000, guid: 82660480b3777f6479d30198a3d5d1dd, type: 3}
   iconHold: {fileID: 21300000, guid: ea09c21903fc3bd4c85de8c8de345d59, type: 3}
+  iconHand: {fileID: 21300000, guid: 964ea4527d995624f98277871e5e6202, type: 3}
+  iconPress: {fileID: 21300000, guid: a04df3744193dbd44b0218a6b7eba610, type: 3}
+  iconPull: {fileID: 21300000, guid: 66a1070de53d4b8429ff8f2bdab77017, type: 3}
+  iconPickUp: {fileID: 21300000, guid: d1acf1e627bc348498c551b28f4c0816, type: 3}
+  iconRevive: {fileID: 21300000, guid: 88ad63a6c6e9b35459202294ff06e1ce, type: 3}
+  iconPush: {fileID: 21300000, guid: 889a8d30b783d4d4f890d1ba0a1bc3f7, type: 3}

@@ -38,6 +38,11 @@ namespace HollowHours.Player
         public float autoAlignRate = 55f;
         [Tooltip("Camera closer than this to the head hides the head (so we never see inside it).")]
         public float headHideDistance = 0.42f;
+        [Tooltip("During a jump the camera follows only this fraction of the rise (readable arc, no bobbing horizon); falls below the take-off height are followed fully.")]
+        [Range(0f, 1f)] public float jumpFollow = 0.35f;
+        [Tooltip("Extra field of view (deg) at sprint speed (TPP / FPP), eased in over fovSmoothTime.")]
+        public float sprintFovKickTpp = 5f, sprintFovKickFpp = 4f;
+        public float fovSmoothTime = 0.35f;
 
         [Header("First person")]
         public Vector2 fppPitchLimits = new Vector2(-80f, 80f);
@@ -80,6 +85,8 @@ namespace HollowHours.Player
         float _noLookTime;
         bool _headHidden; bool _headHiddenApplied;
         float _dip, _dipVel; // landing dip spring (m)
+        float _jumpBaseY; bool _jumpTrack;
+        float _fovKick, _fovKickVel;
         float _bobWeight;
         readonly List<Vector3> _shakes = new List<Vector3>(); // x = amplitude, y = duration, z = age
         float _shakeSeed;
@@ -117,7 +124,7 @@ namespace HollowHours.Player
             _motor = playerRoot.GetComponent<PlayerMotor>();
             _avatar = playerRoot.GetComponent<PlayerAvatar>();
             _spectate = null;
-            if (_motor != null) { _motor.Teleported += OnTeleported; _motor.Landed += OnLanded; }
+            if (_motor != null) { _motor.Teleported += OnTeleported; _motor.LandedInfo += OnLanded; _motor.Jumped += OnJumped; }
             if (_avatar != null) _avatar.VisualChanged += OnVisualChanged;
             _yaw = playerRoot.eulerAngles.y; _pitch = 8f;
             Mode = GameSettings.Camera;
@@ -129,7 +136,7 @@ namespace HollowHours.Player
 
         public void Detach()
         {
-            if (_motor != null) { _motor.Teleported -= OnTeleported; _motor.Landed -= OnLanded; _motor.FaceView = false; }
+            if (_motor != null) { _motor.Teleported -= OnTeleported; _motor.LandedInfo -= OnLanded; _motor.Jumped -= OnJumped; _motor.FaceView = false; }
             if (_avatar != null)
             {
                 _avatar.VisualChanged -= OnVisualChanged;
@@ -202,11 +209,23 @@ namespace HollowHours.Player
             foreach (var c in new[] { tppCam, fppCam, spectateCam }) if (c != null) c.PreviousStateIsValid = false;
         }
 
-        void OnLanded(float impact)
+        void OnJumped()
         {
-            if (impact < 2.5f) return;
-            _dipVel -= Mathf.Clamp(impact, 0f, 12f) * 0.06f;
-            if (impact > 9f) Shake(Mathf.Clamp01((impact - 9f) / 8f) * 0.5f, 0.35f);
+            if (_player == null) return;
+            _jumpBaseY = _player.position.y; _jumpTrack = true;
+        }
+
+        void OnLanded(LandInfo info)
+        {
+            _jumpTrack = false;
+            float impact = info.Impact;
+            switch (info.Kind)
+            {
+                case LandKind.Soft: if (impact > 3f) _dipVel -= Mathf.Clamp(impact, 0f, 8f) * 0.025f; break;
+                case LandKind.Light: _dipVel -= Mathf.Clamp(impact, 0f, 12f) * 0.05f; break;
+                case LandKind.Heavy: _dipVel -= Mathf.Clamp(impact, 0f, 14f) * 0.07f; Shake(Mathf.Lerp(0.18f, 0.6f, Mathf.InverseLerp(8f, 16f, impact)), 0.4f); break;
+                case LandKind.Roll: _dipVel -= 0.35f; Shake(0.15f, 0.3f); break;
+            }
         }
 
         void OnVisualChanged() { _headHiddenApplied = false; _eyeInit = false; }
@@ -234,7 +253,9 @@ namespace HollowHours.Player
             if (_spectate == null && _motor != null && _motor.IsLocallyControlled)
             {
                 // gentle swing-behind for touch players (TPP only, while moving forward-ish)
-                if (Mode == CameraMode.ThirdPerson && autoAlignDelay > 0f && _noLookTime > autoAlignDelay && _motor.Mode == MoveMode.Normal)
+                // (touch and pad only: a mouse player aims on purpose and must never be fought)
+                bool mouse = hub != null && hub.Scheme == InputScheme.KeyboardMouse;
+                if (Mode == CameraMode.ThirdPerson && autoAlignDelay > 0f && _noLookTime > autoAlignDelay && _motor.Mode == MoveMode.Normal && !mouse && _motor.Grounded)
                 {
                     var v = _motor.Velocity; v.y = 0;
                     if (v.sqrMagnitude > 1.0f)
@@ -265,6 +286,7 @@ namespace HollowHours.Player
             _fppWeight = Mathf.MoveTowards(_fppWeight, target, dt / Mathf.Max(0.05f, modeBlendSeconds));
 
             UpdateTargets(dt, snap: false);
+            UpdateFov(dt);
 
             if (brain != null && brain.isActiveAndEnabled)
             {
@@ -305,11 +327,15 @@ namespace HollowHours.Player
                     h = Mathf.Lerp(tppPivotCrouch, tppPivotStand, k);
                 }
             }
-            float wantY = _player.position.y + h;
+            float py = _player.position.y;
+            if (_jumpTrack && _motor != null && !_motor.Grounded && py > _jumpBaseY)
+                py = _jumpBaseY + (py - _jumpBaseY) * jumpFollow;   // follow only part of the rise: a calm horizon
+            else if (_motor != null && _motor.Grounded) _jumpTrack = false;
+            float wantY = py + h;
             if (!_pivotInit || snap || dt <= 0f) { _pivotY = wantY; _pivotYVel = 0; _pivotInit = true; }
             else
             {
-                bool falling = _motor != null && !_motor.Grounded && _motor.Velocity.y < -3f;
+                bool falling = _motor != null && !_motor.Grounded && _motor.Velocity.y < -3f && !_jumpTrack;
                 _pivotY = Mathf.SmoothDamp(_pivotY, wantY, ref _pivotYVel, falling ? 0.03f : 0.11f, Mathf.Infinity, dt);
                 // never let the pivot lag more than 0.5 m (big drops)
                 _pivotY = Mathf.Clamp(_pivotY, wantY - 0.5f, wantY + 0.5f);
@@ -327,6 +353,12 @@ namespace HollowHours.Player
                 bool rightBlocked = Physics.SphereCast(pivot, 0.15f, right, out _, probe, tpf.AvoidObstacles.CollisionFilter, QueryTriggerInteraction.Ignore);
                 bool leftBlocked = Physics.SphereCast(pivot, 0.15f, -right, out _, probe, tpf.AvoidObstacles.CollisionFilter, QueryTriggerInteraction.Ignore);
                 float want = rightBlocked && !leftBlocked ? 0f : (leftBlocked && !rightBlocked ? 1f : (rightBlocked && leftBlocked ? 0.5f : 1f));
+                // a wall right behind pulls the camera in: centre the shoulder so the survivor stays framed instead of
+                // sliding off the left edge of the screen (motion lab: cam_orbit_wall)
+                Vector3 back = look * Vector3.back;
+                if (Physics.SphereCast(pivot, 0.2f, back, out var bh, tppDistance, tpf.AvoidObstacles.CollisionFilter, QueryTriggerInteraction.Ignore)
+                    && !bh.collider.transform.IsChildOf(_player))
+                    want = Mathf.Lerp(0.5f, want, Mathf.InverseLerp(0.35f, 0.8f, bh.distance / Mathf.Max(0.1f, tppDistance)));
                 _side = Mathf.SmoothDamp(_side, want, ref _sideVel, 0.35f, Mathf.Infinity, dt);
                 tpf.CameraSide = _side;
             }
@@ -367,6 +399,22 @@ namespace HollowHours.Player
                 fppCam.transform.SetPositionAndRotation(eye, Quaternion.Euler(_pitch, _yaw, roll));
             }
         }
+
+        void UpdateFov(float dt)
+        {
+            float want = 0f;
+            if (_motor != null && _spectate == null && dt > 0f)
+            {
+                float sp = _motor.PlanarSpeed;
+                want = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(_motor.runSpeed + 0.2f, _motor.sprintSpeed, sp));
+            }
+            _fovKick = dt > 0f ? Mathf.SmoothDamp(_fovKick, want, ref _fovKickVel, fovSmoothTime, Mathf.Infinity, dt) : want;
+            if (tppCam != null) { var l = tppCam.Lens; l.FieldOfView = tppFov + sprintFovKickTpp * _fovKick; tppCam.Lens = l; }
+            if (fppCam != null) { var l = fppCam.Lens; l.FieldOfView = fppFov + sprintFovKickFpp * _fovKick; fppCam.Lens = l; }
+        }
+
+        /// <summary>0..1 sprint FOV kick currently applied (diagnostics).</summary>
+        public float FovKick => _fovKick;
 
         void UpdateHeadVisibility()
         {

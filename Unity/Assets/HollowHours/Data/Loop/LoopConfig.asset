@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: LoopConfig
   m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Loop.LoopConfig
   dawnSeconds: 7
-  daySeconds: 45
+  daySeconds: 25
   duskSeconds: 6
   chosenSeconds: 4.5
   voteSeconds: 60

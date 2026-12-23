@@ -274,6 +274,23 @@ namespace HollowHours.EditorTools
             float rise = 6.2f * Mathf.Sin(25f * Mathf.Deg2Rad), run = 6.2f * Mathf.Cos(25f * Mathf.Deg2Rad);
             Box("Ramp", world, new Vector3(-6f, rise * 0.5f - 0.09f, 5f + run * 0.5f), new Vector3(2.4f, 0.2f, 6.2f), wallM, 0f, -25f);
             Box("RampTop", world, new Vector3(-6f, rise * 0.5f, 5f + run + 1.3f), new Vector3(2.4f, rise, 2.6f), wallM);
+            // ---- motion lab course (MotionLabTests): real stairs, ledges, a car-gap pair, a tall drop
+            // stairs x −12.5..−9.5: 12 steps (rise 0.17, going 0.30) up +Z from z 36 to a landing at 2.04 m; its far side is a 2.04 m drop
+            for (int i = 0; i < 12; i++)
+            {
+                float h = 0.17f * (i + 1), zs = 36f + 0.30f * i;
+                Box("LabStair" + i, world, new Vector3(-11f, h * 0.5f, zs + 0.15f), new Vector3(3f, h, 0.30f), wallM);
+            }
+            Box("LabStairLanding", world, new Vector3(-11f, 1.02f, 41.1f), new Vector3(3f, 2.04f, 3f), tealM);
+            // low ledge 1.0 m (x 9.5..12.5, z 36..42) and a tall block 3.0 m (z 46..52)
+            Box("LabLedge1m", world, new Vector3(11f, 0.5f, 39f), new Vector3(3f, 1f, 6f), tealM);
+            Box("LabLedge3m", world, new Vector3(11f, 1.5f, 49f), new Vector3(3f, 3f, 6f), wallM);
+            // car-gap pair: two 1.0 m floors (x −1.4..1.4) with a 2.2 m gap (z 48..50.2); the deck below catches misses
+            Box("LabCarA", world, new Vector3(0f, 0.5f, 45f), new Vector3(2.8f, 1f, 6f), carM);
+            Box("LabCarB", world, new Vector3(0f, 0.5f, 54.1f), new Vector3(2.8f, 1f, 7.8f), carM);
+            // a lone wall for camera-orbit checks (x 4..7 at z 58)
+            Box("LabWall", world, new Vector3(5.5f, 1.5f, 58.5f), new Vector3(3f, 3f, 0.3f), wallM);
+
             // pillars + crates for parallax
             for (int i = 0; i < 6; i++) Box("Pillar" + i, world, new Vector3(i % 2 == 0 ? -5f : 5f, 2f, 30f + i * 5f), new Vector3(0.5f, 4f, 0.5f), wallM);
             Box("Crate0", world, new Vector3(3.2f, 0.4f, 1.5f), new Vector3(0.8f, 0.8f, 0.8f), darkM, 15f);

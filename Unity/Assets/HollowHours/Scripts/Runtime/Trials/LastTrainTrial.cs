@@ -102,6 +102,22 @@ namespace HollowHours.Trials
         double _wakeBeat, _endBeat;
         int _beat;
         bool _sparkWasActive, _allLost;
+        // REVIEW R10: the server sees remote (owner-authoritative) players ~0.1-0.25 s late. A kill condition must hold for
+        // this long before it counts, so a last-moment gap jump that the jumper saw land is not judged dead.
+        const double KillGraceRemote = 0.4, KillGraceHost = 0.12;
+        readonly Dictionary<(ulong, int), double> _killSince = new Dictionary<(ulong, int), double>();
+
+        /// <summary>Server: true once <paramref name="condition"/> has held continuously for the kill grace (per player, per check).</summary>
+        bool KillConfirmed(PlayerVitals v, int check, bool condition, double now)
+        {
+            var key = (v.OwnerClientId, check);
+            if (!condition) { _killSince.Remove(key); return false; }
+            if (!_killSince.TryGetValue(key, out var since)) { _killSince[key] = now; since = now; }
+            double grace = v.OwnerClientId == NetworkManager.ServerClientId ? KillGraceHost : KillGraceRemote;
+            if (now - since < grace) return false;
+            _killSince.Remove(key);
+            return true;
+        }
 
         // client state
         P _seenPhase = (P)(-1);
@@ -360,7 +376,7 @@ namespace HollowHours.Trials
             foreach (var v in PlayerVitals.All)
             {
                 if (v == null || !v.IsAliveOrDowned) continue;
-                if (v.transform.position.y < _floorY + C.gapFallY) v.ServerKill("fell between the cars");
+                if (KillConfirmed(v, 0, v.transform.position.y < _floorY + C.gapFallY, now)) v.ServerKill("fell between the cars");
             }
             if (PlayerVitals.All.Count > 0 && PlayerVitals.CountAliveOrDowned() == 0)
             {
@@ -394,7 +410,7 @@ namespace HollowHours.Trials
             foreach (var v in PlayerVitals.All)
             {
                 if (v == null || !v.IsAliveOrDowned) continue;
-                if (TrainZ(v.transform.position) < frontEdge) v.ServerKill($"left behind in car {car}");
+                if (KillConfirmed(v, car, TrainZ(v.transform.position) < frontEdge, now)) v.ServerKill($"left behind in car {car}");
             }
         }
 
@@ -827,6 +843,7 @@ namespace HollowHours.Trials
 
         protected override void ServerShiftTimers(double d)
         {
+            _killSince.Clear();
             if (_sparkOrigin.Value > 0) _sparkOrigin.Value += d;
             if (_release6At.Value > 0) _release6At.Value += d;
             if (_release5At.Value > 0) _release5At.Value += d;

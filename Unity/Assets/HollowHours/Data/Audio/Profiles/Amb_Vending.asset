@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a51a966582f62434a8ef88b267d093d3, type: 3}
+  m_Name: Amb_Vending
+  m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Audio.AmbienceProfile
+  sceneKeys:
+  - Vending
+  priority: 0
+  defaultSurface: concrete
+  puddleAmount: 0
+  wetWhenExposed: 0
+  beds:
+  - bank: amb_city_hum_loop
+    volume: 0.18
+    when: 0
+    pitch: 1
+  scatters:
+  - bank: drip_concrete
+    interval: {x: 9, y: 22}
+    distance: {x: 6, y: 14}
+    height: {x: 0, y: 0.1}
+    volume: 0.2
+    spatial: 1
+    when: 0
+    maxDistance: 40
+  - bank: clank_far
+    interval: {x: 70, y: 160}
+    distance: {x: 0, y: 0}
+    height: {x: 0, y: 0}
+    volume: 0.15
+    spatial: 0
+    when: 0
+    maxDistance: 40
+  emitters: []
+  walls: []
+  music: 
+  musicVolume: 0.5
+  scoreVolume: 0.6
+  reverbSendDb: -8
+  reverbDecay: 1.5
+  reverbRoom: -1000

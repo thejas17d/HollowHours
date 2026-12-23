@@ -22,6 +22,7 @@ namespace HollowHours.EditorTools
             ("carpark-art",   "HollowHours.EditorTools.CarParkBuilder"),       // rewrites CarPark.unity ...
             ("character", "HollowHours.EditorTools.CharacterBuilder"),
             ("player",    "HollowHours.EditorTools.PlayerBuilder"),
+            ("audio",     "HollowHours.EditorTools.AudioBuilder"),          // mixer, banks, scene profiles
             ("net",       "HollowHours.EditorTools.NetBuilder"),
             ("carpark-logic", "HollowHours.EditorTools.CarParkLogicBuilder"),  // last: injects the trial into the art scene, refreshes the registry
         };
@@ -48,8 +49,8 @@ namespace HollowHours.EditorTools
             if (Application.isBatchMode && failed > 0) EditorApplication.Exit(1);
         }
     
-        public const string Version = "0.2.0";
-        public const int VersionCode = 3;   // 1 = City Test
+        public const string Version = "0.3.0";
+        public const int VersionCode = 4;   // 1 = City Test, 4 = v0.3.0 quality overhaul
 
         /// <summary>
         /// Release-style Android build of every enabled build-settings scene (Title first).

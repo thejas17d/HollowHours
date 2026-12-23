@@ -35,10 +35,13 @@ PACKS = [  # (pack folder, zip stem)
     ("pants02", "pants02_ccby"),
     ("shoes01", "shoes01_cc0"), ("shoes02", "shoes02_ccby"),
     ("suits01", "suits01_cc0"),
+    ("shirts01", "shirts01_cc0"), ("pants01", "pants01_cc0"), ("hats01", "hats01_cc0"), ("shirts03", "shirts03_ccby"),
     ("hair01", "hair01_cc0"), ("hair03", "hair03_ccby"),
     ("system_hair_materials01", "system_hair_materials01_cc0"),
     ("system_hair_materials02", "system_hair_materials02_cc0"),
 ]
+# functional packs (targets): ARKit-style face units by Mika Suominen, CC0 -> survivor facial blend shapes
+FUNCTIONAL = [("faceunits01.zip", "https://files.makehumancommunity.org/functional/faceunits01.zip")]
 MIRRORS = ["https://files.makehumancommunity.org/asset_packs", "https://files2.makehumancommunity.org/asset_packs"]
 
 ITCH = [  # (itch user, game slug, file-name filter, output name)
@@ -186,6 +189,13 @@ def main():
             for m in MIRRORS:
                 try: fetch(f"{m}/{folder}/{stem}.zip", out); break
                 except Exception as e: print("   mirror failed:", m, e)
+    if not only or "packs" in only:
+        for name, url in FUNCTIONAL:
+            fetch(url, os.path.join(CDL, name))
+    if only and "ubc" in only:   # evaluation only (docs/CHARACTERS.md): Quaternius Universal Base Characters, CC0
+        os.makedirs(os.path.join(ROOT, "art", "character", "dl_eval"), exist_ok=True)
+        itch_download("quaternius", "universal-base-characters", "Standard",
+                      os.path.join(ROOT, "art", "character", "dl_eval", "UBC_Standard.zip"))
     if not only or "anims" in only:
         print("Animations (Quaternius UAL, CC0)")
         for user, game, filt, out in ITCH:

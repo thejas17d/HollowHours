@@ -37,6 +37,8 @@ namespace HollowHours.Net
             public int grace = Grace.StartDays;
             public bool awaiting;
             public string[] seals = Array.Empty<string>();
+            /// <summary>This player has seen the campaign opening (Story).</summary>
+            public bool prologueSeen;
         }
 
         /// <summary>clientId → join info from the connection payload; NetSession reads it.</summary>
@@ -133,10 +135,12 @@ namespace HollowHours.Net
 
         void PreparePayload()
         {
-            // name \n survivor \n grace \n awaitingNewSurvivor \n seals (csv): the server mirrors Grace and unions Seals for Lantern unlocks
+            // name \n survivor \n grace \n awaitingNewSurvivor \n seals (csv) \n story flags: the server mirrors Grace, unions Seals for
+            // Lantern unlocks, and plays the campaign opening when someone in a fresh group hasn't seen it ("p" = seen)
             var sv = SaveSystem.Data;
             _nm.NetworkConfig.ConnectionData = Encoding.UTF8.GetBytes(
-                PlayerName + "\n" + SurvivorChoice + "\n" + sv.graceDays + "\n" + (sv.awaitingNewSurvivor ? 1 : 0) + "\n" + string.Join(",", sv.seals));
+                PlayerName + "\n" + SurvivorChoice + "\n" + sv.graceDays + "\n" + (sv.awaitingNewSurvivor ? 1 : 0) + "\n" + string.Join(",", sv.seals)
+                + "\n" + (sv.hintsShown.Contains("story.prologue") ? "p" : ""));
             Pending.Clear();
             _leaving = false;
             LastDisconnectMessage = null;
@@ -359,6 +363,7 @@ namespace HollowHours.Net
                 if (s.Length > 2 && int.TryParse(s[2], out var g)) info.grace = Mathf.Clamp(g, 0, 999);
                 if (s.Length > 3) info.awaiting = s[3].Trim() == "1";
                 if (s.Length > 4 && s[4].Length > 0) info.seals = s[4].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                if (s.Length > 5) info.prologueSeen = s[5].Contains("p");
             }
             catch { }
             Pending[req.ClientNetworkId] = info;

@@ -70,9 +70,10 @@ namespace HollowHours.EditorTools
             var registry = RefreshTrialRegistry();
             var loopConfig = BuildLoopConfig();
             var loopArt = BuildLoopArt();
+            var storyConfig = BuildStoryConfig();
             var dev = BuildDevPlayer();
             var playerNet = BuildPlayerNet(dev);
-            var session = BuildNetSession(loopConfig);
+            var session = BuildNetSession(loopConfig, storyConfig);
             var trial = BuildTrialPrefab(config);
             var list = BuildPrefabList(playerNet, session, trial);
             var systems = BuildSystems(list, playerNet, session, registry, loopConfig, loopArt);
@@ -87,7 +88,7 @@ namespace HollowHours.EditorTools
 
         static void Folders()
         {
-            foreach (var d in new[] { Root + "/Prefabs", NetDir, TrialsDir, GreyMatDir, SystemsDir, Root + "/Data", DataTrialsDir, DataLoopDir, Root + "/Scenes" })
+            foreach (var d in new[] { Root + "/Prefabs", NetDir, TrialsDir, GreyMatDir, SystemsDir, Root + "/Data", DataTrialsDir, DataLoopDir, Root + "/Data/Story", Root + "/Scenes" })
                 if (!AssetDatabase.IsValidFolder(d))
                 {
                     var parent = Path.GetDirectoryName(d).Replace('\\', '/');
@@ -204,6 +205,8 @@ namespace HollowHours.EditorTools
         {
             var c = AssetDatabase.LoadAssetAtPath<LoopConfig>(LoopConfig.AssetPath);
             if (c == null) { c = ScriptableObject.CreateInstance<LoopConfig>(); AssetDatabase.CreateAsset(c, LoopConfig.AssetPath); Log("created " + LoopConfig.AssetPath); }
+            // PLAYTEST (wave 3): the 45 s day had nothing to do in it (scavenging comes later): 25 s, the host can still end it early
+            if (Mathf.Approximately(c.daySeconds, 45f)) { c.daySeconds = 25f; EditorUtility.SetDirty(c); Log("LoopConfig.daySeconds 45 -> 25"); }
             return c;
         }
 
@@ -320,8 +323,24 @@ namespace HollowHours.EditorTools
             return AssetDatabase.LoadAssetAtPath<GameObject>(path);
         }
 
-        static GameObject BuildNetSession(LoopConfig loopConfig) =>
-            SimpleNetPrefab<NetSession>(NetSessionPath, "NetSession", s => s.gameObject.AddComponent<Campaign>().config = loopConfig);
+        static GameObject BuildNetSession(LoopConfig loopConfig, HollowHours.Story.StoryConfig storyConfig) =>
+            SimpleNetPrefab<NetSession>(NetSessionPath, "NetSession", s =>
+            {
+                s.gameObject.AddComponent<Campaign>().config = loopConfig;
+                s.gameObject.AddComponent<HollowHours.Story.StoryDirector>().config = storyConfig;
+            });
+
+        /// <summary>Data/Story/StoryConfig.asset (timings + the watcher model for the opening; docs/STORY.md).</summary>
+        static HollowHours.Story.StoryConfig BuildStoryConfig()
+        {
+            var path = HollowHours.Story.StoryConfig.AssetPath;
+            var c = AssetDatabase.LoadAssetAtPath<HollowHours.Story.StoryConfig>(path);
+            if (c == null) { c = ScriptableObject.CreateInstance<HollowHours.Story.StoryConfig>(); AssetDatabase.CreateAsset(c, path); Log("created " + path); }
+            var hunter = AssetDatabase.LoadAssetAtPath<GameObject>(Root + "/Prefabs/Characters/Hunter.prefab");
+            if (c.watcherPrefab != hunter && hunter != null) { c.watcherPrefab = hunter; EditorUtility.SetDirty(c); }
+            Log($"StoryConfig: watcher={(c.watcherPrefab != null ? c.watcherPrefab.name : "torch only")}");
+            return c;
+        }
 
         static GameObject BuildTrialPrefab(LastTrainConfig config) =>
             SimpleNetPrefab<LastTrainTrial>(TrialPrefabPath, "LastTrainTrial", t => t.config = config);
@@ -781,8 +800,19 @@ namespace HollowHours.EditorTools
             };
             var prevBackend = PlayerSettings.GetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Standalone);
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
-            var report = BuildPipeline.BuildPlayer(opts);
-            PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Standalone, prevBackend);
+            // D3D11 only: the default list also compiles every shader variant for D3D12 (twice the shader time, same test)
+            bool prevAuto = PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64);
+            var prevApis = PlayerSettings.GetGraphicsAPIs(BuildTarget.StandaloneWindows64);
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { UnityEngine.Rendering.GraphicsDeviceType.Direct3D11 });
+            BuildReport report;
+            try { report = BuildPipeline.BuildPlayer(opts); }
+            finally
+            {
+                PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Standalone, prevBackend);
+                PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, prevApis);
+                PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, prevAuto);
+            }
             Log($"Windows smoke build: {report.summary.result} errors={report.summary.totalErrors} size={report.summary.totalSize / 1048576} MB -> {opts.locationPathName}");
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
             {

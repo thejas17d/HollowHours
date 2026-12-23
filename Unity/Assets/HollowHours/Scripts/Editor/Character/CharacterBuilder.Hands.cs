@@ -28,13 +28,16 @@ namespace HollowHours.EditorTools
         // bend targets in degrees: (proximal, intermediate, distal) per finger, Thumb..Little
         static readonly Dictionary<string, Vector3[]> HandPoseTargets = new Dictionary<string, Vector3[]>
         {
-            { "Relaxed", new[] { new Vector3(4, 12, 10), new Vector3(16, 22, 12), new Vector3(22, 28, 14), new Vector3(28, 33, 17), new Vector3(34, 38, 20) } },
+            { "Relaxed", new[] { new Vector3(16, 14, 10), new Vector3(10, 16, 8), new Vector3(16, 21, 10), new Vector3(21, 25, 12), new Vector3(26, 29, 14) } },   // wave 3: gentle cascade (v0.2 read as claws)
             { "Tight",   new[] { new Vector3(12, 25, 25), new Vector3(55, 65, 35), new Vector3(60, 70, 38), new Vector3(65, 72, 40), new Vector3(70, 75, 40) } },
             { "Grip",    new[] { new Vector3(20, 35, 35), new Vector3(70, 85, 45), new Vector3(75, 88, 48), new Vector3(78, 90, 50), new Vector3(80, 90, 50) } },
             { "Flat",    new[] { new Vector3(0, 4, 4), new Vector3(3, 4, 3), new Vector3(3, 4, 3), new Vector3(4, 5, 3), new Vector3(5, 6, 4) } },
             { "Limp",    new[] { new Vector3(3, 8, 6), new Vector3(12, 16, 8), new Vector3(16, 20, 10), new Vector3(20, 24, 12), new Vector3(24, 26, 14) } },
         };
         static readonly string[] HandSides = { "Left", "Right" };
+        // thumb rest per pose: distance from the thumb's last joint to the index middle joint, in index-phalanx lengths
+        static readonly Dictionary<string, float> ThumbRest = new Dictionary<string, float>
+        { { "Relaxed", 0.45f }, { "Tight", 0.3f }, { "Limp", 0.6f } };
         // solved muscles: rig -> pose -> side -> muscle name -> value
         static readonly Dictionary<string, Dictionary<string, Dictionary<string, Dictionary<string, float>>>> HandMuscles =
             new Dictionary<string, Dictionary<string, Dictionary<string, Dictionary<string, float>>>>();
@@ -130,6 +133,45 @@ namespace HollowHours.EditorTools
                                 ms[muscle] = v;
                             }
                         }
+                // pass 2: thumb placement. The bend solve alone leaves the thumb sticking straight out from the curled fingers
+                // (the "C" hand) and Thumb Spread alone hardly moves it toward the index. Grid-search Thumb Spread x
+                // Thumb 1 Stretched (other finger muscles neutral) for the thumb's last joint to rest at a set distance from
+                // the index middle joint (thumb lying along the side of the index), with a small cost on extreme values.
+                foreach (var side in HandSides)
+                {
+                    string ms1 = $"{side} Thumb Spread", ms2 = $"{side} Thumb 1 Stretched";
+                    if (!muscleIndex.TryGetValue(ms1, out int mi1) || !muscleIndex.TryGetValue(ms2, out int mi2)) continue;
+                    Transform B(string n) => bonesByHuman.TryGetValue((HumanBodyBones)Enum.Parse(typeof(HumanBodyBones), side + n), out var t) ? t : null;
+                    Transform td = B("ThumbDistal"), ii = B("IndexIntermediate"), ip = B("IndexProximal");
+                    if (td == null || ii == null || ip == null) continue;
+                    var dist = new float[21, 21];
+                    float handLen = 1f;
+                    for (int i = 0; i <= 20; i++)
+                        for (int j = 0; j <= 20; j++)
+                        {
+                            var p = basePose; p.muscles = (float[])basePose.muscles.Clone();
+                            for (int q = 0; q < p.muscles.Length; q++) if (HumanTrait.MuscleName[q].StartsWith(side + " ") && Fingers.Any(fn => HumanTrait.MuscleName[q].Contains(" " + fn + " "))) p.muscles[q] = 0f;
+                            p.muscles[mi1] = -1f + i * 0.1f; p.muscles[mi2] = -1f + j * 0.1f;
+                            hph.SetHumanPose(ref p);
+                            dist[i, j] = Vector3.Distance(td.position, ii.position);
+                            handLen = Vector3.Distance(ip.position, ii.position);   // index proximal phalanx (scale reference)
+                        }
+                    log.Append($"\n  {side} thumb: last joint to index PIP {dist[10, 10] * 100f:F1} cm at neutral, index phalanx {handLen * 100f:F1} cm");
+                    foreach (var kv in ThumbRest)
+                    {
+                        float target = kv.Value * handLen, bestCost = float.MaxValue; int bi = 10, bj = 10;
+                        for (int i = 0; i <= 20; i++)
+                            for (int j = 0; j <= 20; j++)
+                            {
+                                float v1 = -1f + i * 0.1f, v2 = -1f + j * 0.1f;
+                                float cost = Mathf.Abs(dist[i, j] - target) / handLen + 0.05f * (v1 * v1 + v2 * v2);
+                                if (cost < bestCost) { bestCost = cost; bi = i; bj = j; }
+                            }
+                        if (result.TryGetValue(kv.Key, out var bySide) && bySide.TryGetValue(side, out var ms))
+                        { ms[ms1] = -1f + bi * 0.1f; ms[ms2] = -1f + bj * 0.1f; }
+                        if (side == "Right") log.Append($" | {kv.Key} spread {-1f + bi * 0.1f:F1} stretch {-1f + bj * 0.1f:F1} ({dist[bi, bj] * 100f:F1} cm)");
+                    }
+                }
                 hph.Dispose();
             }
             finally { Object.DestroyImmediate(inst); }
@@ -163,7 +205,7 @@ namespace HollowHours.EditorTools
                 // fingers slightly together for the curled poses, a little apart when flat
                 for (int f = 1; f < 5; f++)
                 {
-                    float spread = pose == "Flat" ? 0.25f : pose == "Grip" || pose == "Tight" ? -0.3f : 0f;
+                    float spread = pose == "Flat" ? 0.25f : pose == "Grip" || pose == "Tight" ? -0.3f : pose == "Relaxed" ? -0.12f : 0f;
                     var b = EditorCurveBinding.FloatCurve("", typeof(Animator), $"{side}Hand.{Fingers[f]}.Spread");
                     AnimationUtility.SetEditorCurve(clip, b, AnimationCurve.Constant(0f, 1f, spread));
                 }

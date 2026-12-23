@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 2291915362186348615}
   - component: {fileID: 498910941393439291}
   - component: {fileID: 369087444757549355}
+  - component: {fileID: 5555428697171865097}
   m_Layer: 0
   m_Name: NetSession
   m_TagString: Untagged
@@ -55,7 +56,7 @@ MonoBehaviour:
   SynchronizeTransform: 1
   m_InScenePlaced: 0
   ActiveSceneSynchronization: 0
-  SceneMigrationSynchronization: 0
+  SceneMigrationSynchronization: 1
   SpawnWithObservers: 1
   DontDestroyWithOwner: 0
   AutoObjectParentSync: 1
@@ -100,3 +101,17 @@ MonoBehaviour:
     UpdateTraits:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
+--- !u!114 &5555428697171865097
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2257230411873244250}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f862baa6b7c913245abe75bdf88e358e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Story.StoryDirector
+  ShowTopMostFoldoutHeaderGroup: 1
+  config: {fileID: 11400000, guid: 1077aa3884b08b24182bd5624242a6b2, type: 2}

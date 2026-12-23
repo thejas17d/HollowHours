@@ -194,6 +194,7 @@ namespace HollowHours.Trials
             NetLog.Event("result", $"{TrialId} cleared={cleared} survived={survived} campaign={_campaign.Value} shade={wasShade} grace {outcome.GraceBefore}->{outcome.GraceAfter} newSeal={outcome.NewSeal}");
             NetSession.Instance?.ReportLocalProgress();
             GameHUD.Instance?.ShowResult(this, cleared, reasonJP, reasonEN, seconds, outcome);
+            HollowHours.Story.StoryBeats.OnTrialResult(this, cleared, outcome);
         }
 
         // ------------------------------------------------------------------ result card buttons (host decides)

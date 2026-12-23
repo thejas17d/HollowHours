@@ -115,8 +115,9 @@ namespace HollowHours.EditorTools
                 if (!map.TryGetValue(id, out var b))
                 {
                     b = new ClipBank { id = id, bus = BusFor(p, id) };
-                    b.pitch = id.StartsWith("fs_") || id.StartsWith("cloth") || id.StartsWith("crawl") ? new Vector2(0.93f, 1.06f)
-                            : id.StartsWith("ui_") || id.StartsWith("st_") || id.StartsWith("mus_") || id.StartsWith("amb_") || id.StartsWith("emit_") || id == "sfx_heartbeat" ? Vector2.one
+                    b.pitch = id.StartsWith("fs_") || id.StartsWith("cloth") || id.StartsWith("crawl") || id.StartsWith("hunter_step") ? new Vector2(0.93f, 1.06f)
+                            : id.StartsWith("ui_") || id.StartsWith("st_") || id.StartsWith("mus_") || id.StartsWith("amb_") || id.StartsWith("emit_") || id == "sfx_heartbeat"
+                              || id.StartsWith("cp_alarm") || id.EndsWith("_loop") || id.StartsWith("ledger_bell") ? Vector2.one
                             : new Vector2(0.95f, 1.05f);
                     map[id] = b;
                 }
@@ -128,6 +129,20 @@ namespace HollowHours.EditorTools
             V("ui_open", 0.55f); V("ui_close", 0.5f); V("ui_hold_done", 0.6f);
             V("cloth", 0.5f); V("jump", 0.6f); V("land", 0.7f); V("crawl", 0.8f);
             V("st_grace_red", 0.7f); V("sfx_heartbeat", 0.8f);
+            // wave 3
+            V("ui_error", 0.6f); V("ui_reveal", 0.6f); V("ui_seal", 0.8f);
+            V("land_heavy", 0.85f); V("bodyfall", 0.9f); V("vault", 0.6f); V("slide", 0.55f); V("stumble", 0.6f); V("grab", 0.55f);
+            V("hunter_breath_calm_loop", 0.75f); V("hunter_breath_hard_loop", 0.85f); V("emit_torch_loop", 0.5f);
+            V("hunter_gear", 0.55f); V("hunter_creak", 0.7f); V("hunter_scrape", 0.85f); V("hunter_exhale", 0.8f);
+            V("cp_alarm_loop", 0.75f); V("ledger_drum_click", 0.7f); V("st_story_soft", 0.8f); V("st_lantern_lit", 0.85f);
+            V("mus_tension_bed_loop", 0.9f); V("mus_tension_pulse_loop", 0.8f); V("mus_tension_high_loop", 0.6f); V("mus_tension_chase_loop", 0.75f);
+            // music loops are also reachable without the _loop suffix (MusicOverride("mus_opening"))
+            foreach (var b in map.Values.ToList())
+                if (b.id.StartsWith("mus_") && b.id.EndsWith("_loop"))
+                {
+                    string alias = b.id.Substring(0, b.id.Length - 5);
+                    if (!map.ContainsKey(alias)) map[alias] = new ClipBank { id = alias, clips = b.clips, volume = b.volume, pitch = b.pitch, bus = b.bus };
+                }
             return map.Values.ToList();
         }
 
@@ -160,6 +175,7 @@ namespace HollowHours.EditorTools
         static List<SurfaceRule> SurfaceRules() => new List<SurfaceRule>
         {
             new SurfaceRule { surface = "tatami", keywords = new[] { "tatami", "畳" } },
+            new SurfaceRule { surface = "carpet", keywords = new[] { "carpet", "rug", "zabuton", "runner" } },
             new SurfaceRule { surface = "wood", keywords = new[] { "wood", "plank", "timber", "floorboard", "engawa", "parquet" } },
             new SurfaceRule { surface = "metal", keywords = new[] { "metal", "steel", "iron", "grate", "grating", "checker", "galv", "alu", "tread", "catwalk", "manhole" } },
             new SurfaceRule { surface = "puddle", keywords = new[] { "puddle", "water" } },
@@ -193,7 +209,7 @@ namespace HollowHours.EditorTools
             var p = AssetDatabase.LoadAssetAtPath<AmbienceProfile>(path);
             if (p == null) { p = ScriptableObject.CreateInstance<AmbienceProfile>(); AssetDatabase.CreateAsset(p, path); }
             p.beds = new BedLayer[0]; p.scatters = new ScatterLayer[0]; p.emitters = new EmitterRule[0]; p.walls = new WallLayer[0];
-            p.music = null; p.puddleAmount = 0f; p.wetWhenExposed = false; p.priority = 0;
+            p.music = null; p.puddleAmount = 0f; p.wetWhenExposed = false; p.priority = 0; p.scoreVolume = 0f;
             fill(p);
             EditorUtility.SetDirty(p);
             return p;
@@ -220,8 +236,10 @@ namespace HollowHours.EditorTools
                 p.scatters = RainScatters(1f).Concat(new[]
                 {
                     Sc("gust", 25f, 60f, 0, 0, 0, 0, 0.4f, 0f), Sc("siren_far", 80f, 200f, 0, 0, 0, 0, 0.3f, 0f), Sc("clank_far", 40f, 100f, 0, 0, 0, 0, 0.25f, 0f),
-                    Sc("crow", 90f, 240f, 25f, 55f, 10f, 20f, 0.45f, 1f, Exposure.Always, 90f), Sc("shutter_rattle", 30f, 80f, 7f, 18f, 0.5f, 2f, 0.35f),
+                    Sc("crow", 240f, 520f, 25f, 55f, 10f, 20f, 0.4f, 1f, Exposure.Always, 90f), Sc("shutter_rattle", 30f, 80f, 7f, 18f, 0.5f, 2f, 0.35f),
                     Sc("can_roll", 60f, 150f, 4f, 11f, 0f, 0.1f, 0.35f),
+                    // the city is emptied but not dead: a far train on a viaduct, now and then a helicopter over the rooftops
+                    Sc("train_far", 110f, 260f, 0, 0, 0, 0, 0.3f, 0f), Sc("heli_far", 300f, 620f, 0, 0, 0, 0, 0.25f, 0f, Exposure.Open),
                 }).ToArray();
                 p.emitters = new[] { Vending(0.75f), Neon(0.3f) };
                 p.walls = new[] { new WallLayer { bank = "emit_gutter_loop", volume = 0.45f, maxWallDistance = 6f, minDistance = 1f, maxDistance = 9f } };
@@ -235,7 +253,7 @@ namespace HollowHours.EditorTools
                 p.scatters = new[] { Sc("drip_puddle", 2.5f, 7f, 2f, 7f, 0f, 0.2f, 0.3f), Sc("crow", 120f, 300f, 30f, 60f, 10f, 20f, 0.3f, 1f, Exposure.Always, 90f),
                                      Sc("siren_far", 120f, 260f, 0, 0, 0, 0, 0.2f, 0f) };
                 p.emitters = new[] { Vending(0.5f), Neon(0.2f, 2) };
-                p.music = "mus_title_loop"; p.musicVolume = 0.55f;
+                p.music = "mus_title_loop"; p.musicVolume = 0.55f; p.scoreVolume = 0f;
                 p.reverbSendDb = -12f; p.reverbDecay = 0.9f; p.reverbRoom = -1500f;
             }));
             list.Add(Profile("LastTrain", p =>
@@ -245,6 +263,7 @@ namespace HollowHours.EditorTools
                 // TrainAudio owns rumble/wind/rain-on-roof/motor; here only interior detail
                 p.scatters = new[] { Sc("tr_strap", 5f, 13f, 1.5f, 6f, 1.8f, 2.1f, 0.3f, 1f, Exposure.Always, 15f) };
                 p.reverbSendDb = -11f; p.reverbDecay = 0.45f; p.reverbRoom = -1500f;
+                p.scoreVolume = 0.45f;   // the train is loud on its own: the score only underlines
             }));
             list.Add(Profile("CarPark", p =>
             {
@@ -260,17 +279,19 @@ namespace HollowHours.EditorTools
                 };
                 p.emitters = new[] { Fluoro(0.3f, 3), new EmitterRule { name = "exit_sign", bank = "emit_neon_loop", match = EmitterMatch.LightColor, color = new Color(0.2f, 1f, 0.4f), colorTolerance = 0.25f, volume = 0.15f, minDistance = 0.6f, maxDistance = 4f, maxVoices = 1 } };
                 p.reverbSendDb = -4f; p.reverbDecay = 2.3f; p.reverbRoom = -600f;
+                p.scoreVolume = 0.85f;
             }));
             list.Add(Profile("Vending", p =>
             {
+                // 宵町地下街: an underground mall rest corner. VendingWorld (vending owner) plays its own room tone, stairwell
+                // rain, machine hums and fan, so this profile adds only what it lacks: the city rumbling through the ground,
+                // a far drip down the stairwell, the concourse reverb and the score.
                 p.sceneKeys = new[] { "Vending" };
-                p.defaultSurface = "concrete"; p.wetWhenExposed = true;
-                p.beds = new[] { Bed("amb_rain_open_loop", 0.7f, Exposure.Open), Bed("amb_rain_covered_loop", 0.7f, Exposure.Covered), Bed("amb_rain_awning_loop", 0.5f, Exposure.UnderAwning),
-                                 Bed("amb_city_hum_loop", 0.45f), Bed("amb_wind_loop", 0.18f) };
-                p.scatters = RainScatters(0.8f).Concat(new[] { Sc("siren_far", 100f, 220f, 0, 0, 0, 0, 0.25f, 0f), Sc("crow", 120f, 260f, 25f, 50f, 8f, 18f, 0.35f, 1f, Exposure.Always, 90f) }).ToArray();
-                p.emitters = new[] { new EmitterRule { name = "vending_obj", bank = "emit_vending_loop", match = EmitterMatch.NamedObject, nameContains = "vending", volume = 0.7f, minDistance = 1.2f, maxDistance = 9f, maxVoices = 3, oneShotBank = "vending_clunk", oneShotInterval = new Vector2(40f, 90f) },
-                                     Vending(0.6f), Neon(0.25f) };
-                p.reverbSendDb = -9f; p.reverbDecay = 1.0f; p.reverbRoom = -1200f;
+                p.defaultSurface = "concrete";
+                p.beds = new[] { Bed("amb_city_hum_loop", 0.18f) };
+                p.scatters = new[] { Sc("drip_concrete", 9f, 22f, 6f, 14f, 0f, 0.1f, 0.2f), Sc("clank_far", 70f, 160f, 0, 0, 0, 0, 0.15f, 0f) };
+                p.reverbSendDb = -8f; p.reverbDecay = 1.5f; p.reverbRoom = -1000f;
+                p.scoreVolume = 0.6f;
             }));
             list.Add(Profile("Ledger", p =>
             {
@@ -281,6 +302,7 @@ namespace HollowHours.EditorTools
                 p.scatters = new[] { Sc("drip_metal", 10f, 25f, 3f, 7f, 0.5f, 2.5f, 0.15f), Sc("siren_far", 150f, 300f, 0, 0, 0, 0, 0.12f, 0f) };
                 p.emitters = new[] { Fluoro(0.18f, 2) };
                 p.reverbSendDb = -14f; p.reverbDecay = 0.5f; p.reverbRoom = -1800f;
+                p.scoreVolume = 0.5f;
             }));
             list.Add(Profile("Dev", p =>
             {
@@ -342,6 +364,14 @@ namespace HollowHours.EditorTools
             }
             var names = ExposedNames(m);
             foreach (var p in ExposedParams) if (!names.Contains(p)) return false;
+            // v3 mixers: master peak guard, and the reverb fed through a Receive; older ones are rebuilt
+            try
+            {
+                bool Has(AudioMixerGroup g, string fx) => ((Array)Get(g, "effects")).Cast<object>().Any(e => (string)Get(e, "effectName") == fx);
+                if (!Has((AudioMixerGroup)Get(m, "masterGroup"), "Compressor")) return false;
+                if (!Has(m.FindMatchingGroups("Master/Reverb")[0], "Receive")) return false;
+            }
+            catch { /* internals changed: keep the mixer */ }
             return true;
         }
 
@@ -406,7 +436,10 @@ namespace HollowHours.EditorTools
 
             void SetParam(object effect, string param, float value)
             {
+                // an unknown parameter name yields an empty GUID; writing that into the snapshot poisons the runtime
+                // mixer (every later update fails with FMOD error 37), so skip it loudly instead
                 var guid = Call(effect, "GetGUIDForParameter", param);
+                if (guid == null || guid.Equals(default(GUID))) { Debug.LogWarning($"[AudioBuilder] mixer: no parameter '{param}' on {Get(effect, "effectName")}, skipped"); return; }
                 Call(snapshot, "SetValue", guid, value);
             }
             var exposed = new List<(object path, string name)>();
@@ -429,14 +462,17 @@ namespace HollowHours.EditorTools
             var ambDuck = AddEffect("Ambience", "Duck Volume", 1);
             var musDuck = AddEffect("Music", "Duck Volume", 0);
             var sfxSend = AddEffect("SFX", "Send");
-            var verb = AddEffect("Reverb", "SFX Reverb", 0);
+            // a send can only target a Receive (or a Duck Volume side-chain): Reverb = Receive -> SFX Reverb -> fader.
+            // (Targeting the SFX Reverb directly is what made FMOD reject the graph with error 37 on every load.)
+            var receive = AddEffect("Reverb", "Receive", 0);
+            var verb = AddEffect("Reverb", "SFX Reverb", 1);
+            // a peak guard on the master (post-fader): phone speakers distort long before 0 dBFS, and a chase can stack
+            // sting + bark + scrape + alarm + score (measured -0.8 dBFS in the car park play test without it)
+            var limiter = AddEffect("Master", "Compressor");
             var vSend1 = AddEffect("Voice", "Send");
             var vSend2 = AddEffect("Voice", "Send");
-            Set(sfxSend, "sendTarget", verb);
-            Set(vSend1, "sendTarget", ambDuck);
-            Set(vSend2, "sendTarget", musDuck);
 
-            foreach (var lp in new[] { sfxLp, ambLp }) { SetParam(lp, "Cutoff freq", 22000f); SetParam(lp, "Resonance", 1f); }
+            foreach (var lp in new[] { sfxLp, ambLp }) SetParam(lp, "Cutoff freq", 22000f);   // Lowpass Simple has no resonance
             foreach (var dk in new[] { ambDuck, musDuck })
             {
                 SetParam(dk, "Threshold", -38f); SetParam(dk, "Ratio", 400f); SetParam(dk, "Attack Time", 60f);
@@ -449,6 +485,7 @@ namespace HollowHours.EditorTools
             SetParam(verb, "Decay Time", 0.9f); SetParam(verb, "Decay HF Ratio", 0.6f); SetParam(verb, "Reflections", -800f);
             SetParam(verb, "Reflect Delay", 0.01f); SetParam(verb, "Reverb", 0f); SetParam(verb, "Reverb Delay", 0.02f);
             SetParam(verb, "Diffusion", 100f); SetParam(verb, "Density", 100f);
+            SetParam(limiter, "Threshold", -9f); SetParam(limiter, "Attack", 10f); SetParam(limiter, "Release", 150f); SetParam(limiter, "Make up gain", 0f);
 
             ExposeVolume("Master", "MasterVol");
             ExposeVolume("Music", "MusicVol"); ExposeVolume("SFX", "SFXVol"); ExposeVolume("Ambience", "AmbienceVol");
@@ -473,6 +510,12 @@ namespace HollowHours.EditorTools
                 }
             }
             Set(controller, "exposedParameters", arr);
+            // Send targets last: once a send is connected, every structural edit (InsertEffect, AddExposedParameter,
+            // exposedParameters) makes the editor's in-place runtime update fail in FMOD (error 37, measured with
+            // MixerProbe). Parameter values and the connections themselves are fine, and a fresh load is clean.
+            Set(sfxSend, "sendTarget", receive);
+            Set(vSend1, "sendTarget", ambDuck);
+            Set(vSend2, "sendTarget", musDuck);
             try { Call(controller, "OnSubAssetChanged"); } catch { }
             EditorUtility.SetDirty((UnityEngine.Object)controller);
             AssetDatabase.SaveAssets();
@@ -483,6 +526,95 @@ namespace HollowHours.EditorTools
             return mixer;
         }
 
+        // ================================================================== mixer probe (diagnostics)
+        /// <summary>Builds a throw-away mixer step by step; after each step saves + reimports it and touches the runtime
+        /// (FindMatchingGroups), logging which step makes FMOD reject the graph. Output: logs/audio_mixer_probe.txt.</summary>
+        public static void MixerProbe()
+        {
+            const string path = AudioDir + "/_probe.mixer";
+            var log = new StringBuilder();
+            int errs = 0;
+            Application.LogCallback cb = (msg, st, type) => { if (msg.Contains("FMOD") || msg.Contains("FMOD_OK") || msg.Contains("guid !=")) errs++; };
+            Application.logMessageReceived += cb;
+            try
+            {
+                AssetDatabase.DeleteAsset(path);
+                var tController = T("AudioMixerController");
+                var tEffect = T("AudioMixerEffectController");
+                object controller = Call(tController, "CreateMixerControllerAtPath", path);
+                var groups = new Dictionary<string, object> { ["Master"] = Get(controller, "masterGroup") };
+                void Probe(string step)
+                {
+                    int before = errs;
+                    EditorUtility.SetDirty((UnityEngine.Object)controller);
+                    AssetDatabase.SaveAssets();
+                    AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+                    controller = AssetDatabase.LoadMainAssetAtPath(path);
+                    groups["Master"] = Get(controller, "masterGroup");
+                    foreach (var k in groups.Keys.Where(k => k != "Master").ToList())
+                    {
+                        var f = ((AudioMixer)controller).FindMatchingGroups("Master/" + k);
+                        if (f != null && f.Length > 0) groups[k] = f[0];
+                    }
+                    ((AudioMixer)controller).FindMatchingGroups("Master");
+                    log.AppendLine($"{step,-40} FMOD/assert messages: {errs - before}");
+                    Debug.Log("[probe] done: " + step);   // native FMOD errors don't reach logMessageReceived: read the order in the log
+                }
+                object Effect(string group, string name)
+                {
+                    var e = Activator.CreateInstance(tEffect, name);
+                    Call(e, "PreallocateGUIDs");
+                    var g = groups[group];
+                    Call(g, "InsertEffect", e, ((Array)Get(g, "effects")).Length);
+                    AssetDatabase.AddObjectToAsset((UnityEngine.Object)e, (UnityEngine.Object)controller);
+                    return e;
+                }
+                object Fx(string group, string name, int nth = 0) => ((Array)Get(groups[group], "effects")).Cast<object>().Where(e => (string)Get(e, "effectName") == name).ElementAt(nth);
+                Probe("0 empty mixer");
+                foreach (var b in Buses.Append("Reverb"))
+                {
+                    var g = Call(controller, "CreateNewGroup", b, false);
+                    Call(controller, "AddChildToParent", g, groups["Master"]);
+                    try { Call(controller, "AddGroupToCurrentView", g); } catch { }
+                    groups[b] = g;
+                }
+                Probe("1 groups");
+                Effect("SFX", "Lowpass Simple"); Probe("2 lowpass on SFX");
+                Effect("Ambience", "Duck Volume"); Probe("3 duck on Ambience");
+                Effect("Reverb", "SFX Reverb"); Probe("4 SFX Reverb on Reverb");
+                Effect("SFX", "Send"); Probe("5 send on SFX (no target)");
+                Set(Fx("SFX", "Send"), "sendTarget", Fx("Reverb", "SFX Reverb")); Probe("6 SFX send -> reverb");
+                Effect("Voice", "Send"); Probe("7 send on Voice (no target)");
+                Set(Fx("Voice", "Send"), "sendTarget", Fx("Ambience", "Duck Volume")); Probe("8 voice send -> duck");
+                var snap = Get(controller, "TargetSnapshot");
+                Call(snap, "SetValue", Call(Fx("SFX", "Lowpass Simple"), "GetGUIDForParameter", "Cutoff freq"), 22000f); Probe("9 snapshot cutoff 22000");
+                Call(snap, "SetValue", Call(Fx("SFX", "Send"), "GetGUIDForMixLevel"), -9f); Probe("10 snapshot send level");
+                Call(snap, "SetValue", Call(Fx("Reverb", "SFX Reverb"), "GetGUIDForParameter", "Dry Level"), -10000f); Probe("11 reverb dry -10000");
+                Call(snap, "SetValue", Call(Fx("Ambience", "Duck Volume"), "GetGUIDForParameter", "Ratio"), 400f); Probe("12 duck ratio 400");
+                Effect("Music", "Duck Volume"); Probe("13 duck on Music");
+                Effect("Voice", "Send"); Probe("14 second send on Voice");
+                Set(Fx("Voice", "Send", 1), "sendTarget", Fx("Music", "Duck Volume")); Probe("15 voice send 2 -> music duck");
+                Effect("Ambience", "Lowpass Simple"); Probe("16 lowpass on Ambience");
+                void P(string g, string fx, string prm, float v) { var guid = Call(Fx(g, fx), "GetGUIDForParameter", prm); Call(snap, "SetValue", guid, v); Probe($"17 {g}/{fx}/{prm}={v}"); }
+                P("Ambience", "Duck Volume", "Threshold", -38f); P("Ambience", "Duck Volume", "Attack Time", 60f); P("Ambience", "Duck Volume", "Release Time", 600f);
+                P("Ambience", "Duck Volume", "Make-up Gain", 0f); P("Ambience", "Duck Volume", "Knee", 10f);
+                P("Reverb", "SFX Reverb", "Room", -1200f); P("Reverb", "SFX Reverb", "Room HF", -600f); P("Reverb", "SFX Reverb", "Decay Time", 0.9f);
+                P("Reverb", "SFX Reverb", "Decay HF Ratio", 0.6f); P("Reverb", "SFX Reverb", "Reflections", -800f); P("Reverb", "SFX Reverb", "Reflect Delay", 0.01f);
+                P("Reverb", "SFX Reverb", "Reverb", 0f); P("Reverb", "SFX Reverb", "Reverb Delay", 0.02f); P("Reverb", "SFX Reverb", "Diffusion", 100f); P("Reverb", "SFX Reverb", "Density", 100f);
+                Call(snap, "SetValue", Call(Fx("Voice", "Send", 0), "GetGUIDForMixLevel"), 0f); Probe("18 voice send 1 level 0");
+                Call(snap, "SetValue", Call(Fx("Voice", "Send", 1), "GetGUIDForMixLevel"), 0f); Probe("19 voice send 2 level 0");
+                var tGroupPath = T("AudioGroupParameterPath");
+                var vg = groups["SFX"];
+                Call(controller, "AddExposedParameter", Activator.CreateInstance(tGroupPath, vg, Call(vg, "GetGUIDForVolume"))); Probe("20 expose SFX volume");
+            }
+            catch (Exception e) { log.AppendLine("exception: " + e); }
+            finally { Application.logMessageReceived -= cb; }
+            AssetDatabase.DeleteAsset(path);
+            Directory.CreateDirectory(Path.Combine(Application.dataPath, "../../logs"));
+            File.WriteAllText(Path.Combine(Application.dataPath, "../../logs/audio_mixer_probe.txt"), log.ToString());
+            Debug.Log("[AudioBuilder] mixer probe\n" + log);
+        }
+
         // ================================================================== check
         [MenuItem("Hollow Hours/Audio/Check")]
         public static void Check()
@@ -491,6 +623,7 @@ namespace HollowHours.EditorTools
             int fails = 0;
             void Fail(string s) { fails++; log.AppendLine("FAIL " + s); }
             void Ok(string s) => log.AppendLine("ok   " + s);
+            void Note(string s) => log.AppendLine("note " + s);
 
             var lib = AssetDatabase.LoadAssetAtPath<AudioLibrary>(LibraryPath);
             if (lib == null) Fail("library missing: " + LibraryPath);
@@ -520,8 +653,16 @@ namespace HollowHours.EditorTools
                 foreach (var b in lib.banks) if (b.clips == null || b.clips.Length == 0 || b.clips.Any(c => c == null)) Fail("empty/broken bank " + b.id);
                 // every bank a profile/system references exists
                 var needed = new HashSet<string> { "cloth", "jump", "land", "crawl", "ui_tap", "ui_toggle", "ui_slider", "ui_confirm", "ui_back", "ui_open", "ui_close", "ui_hold_done",
-                    "st_downed", "st_revive", "st_death", "st_ally_down", "st_grace_red", "st_trial_clear", "st_trial_fail", "st_trial_start", "sfx_heartbeat" };
-                foreach (var s in new[] { "asphalt", "puddle", "concrete", "metal", "train", "wood", "tatami" }) { needed.Add($"fs_{s}_soft"); needed.Add($"fs_{s}_hard"); }
+                    "st_downed", "st_revive", "st_death", "st_ally_down", "st_grace_red", "st_trial_clear", "st_trial_fail", "st_trial_start", "sfx_heartbeat",
+                    "ui_error", "ui_reveal", "ui_seal", "mus_opening", "mus_title",
+                    // the director's StoryAudio cues (Scripts/Runtime/Story/StoryAudio.cs)
+                    "story_station", "story_blackout", "broadcast_chime_up", "broadcast_chime_down", "phone_buzz", "torch_click",
+                    "st_story_hit", "st_story_soft", "st_story_reveal", "st_lantern_lit", "st_hunter_spotted" };
+                foreach (var s in ScorePlayer.StemBanks) needed.Add(s);
+                foreach (var s in new[] { "asphalt", "puddle", "concrete", "metal", "train", "wood", "tatami", "carpet" }) { needed.Add($"fs_{s}_soft"); needed.Add($"fs_{s}_hard"); }
+                foreach (var s in lib.surfaces) { needed.Add($"fs_{s.surface}_soft"); needed.Add($"fs_{s.surface}_hard"); }
+                // every bank id written as a string literal in the audio runtime code (Play/Play2D/Sting/Foley/Loop/...)
+                foreach (var id in RuntimeBankLiterals()) needed.Add(id);
                 foreach (var p in lib.profiles.Append(lib.fallbackProfile).Where(x => x != null))
                 {
                     foreach (var x in p.beds) needed.Add(x.bank);
@@ -546,11 +687,40 @@ namespace HollowHours.EditorTools
                 // voice lines
                 foreach (var v in lib.voiceLines)
                 {
-                    if (v.clip == null) Fail($"voice line {v.id} has no clip ({VoiceDir}/{v.id}.wav)");
+                    // a line without a clip only shows its subtitle (the TTS pass needs >= 4 GB free RAM): reported, not failed
+                    if (v.clip == null) Note($"voice line {v.id} has no clip yet ({VoiceDir}/{v.id}.wav): subtitle only");
                     else Ok($"voice {v.id} ({v.role}) {v.clip.length:F1}s");
                 }
                 var dup = lib.voiceLines.GroupBy(v => VoicePlayer.Normalize(v.japanese)).Where(g => g.Count() > 1).Select(g => g.First().id).ToList();
                 if (dup.Count > 0) Fail("voice lines with the same normalised text: " + string.Join(", ", dup));
+
+                // the score stems must be sample-locked: same length, same rate
+                var stems = ScorePlayer.StemBanks.Select(id => lib.Bank(id)?.clips.FirstOrDefault()).ToList();
+                if (stems.All(c => c != null))
+                {
+                    var c0 = stems[0];
+                    if (stems.Any(c => c.samples != c0.samples || c.frequency != c0.frequency)) Fail("score stems differ in length/rate: " + string.Join(", ", stems.Select(c => $"{c.name} {c.samples}@{c.frequency}")));
+                    else Ok($"score stems sample-locked: 4 x {c0.samples} samples @ {c0.frequency} Hz ({c0.length:F2} s)");
+                }
+                // every profile that plays in a trial has a score level; the hub/title have none on purpose
+                foreach (var p in lib.profiles) Ok($"profile {p.name}: {p.beds.Length} beds, {p.scatters.Length} scatters, {p.emitters.Length} emitter rules, score {p.scoreVolume:0.00}, reverb {p.reverbDecay:0.0}s");
+
+                // memory estimate per load type (what stays resident on the phone)
+                long resident = 0, streamed = 0;
+                foreach (var b in lib.banks)
+                    foreach (var c in b.clips.Where(c => c != null).Distinct())
+                    {
+                        var imp = AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(c)) as AudioImporter;
+                        if (imp == null) continue;
+                        var ss = imp.ContainsSampleSettingsOverride("Android") ? imp.GetOverrideSampleSettings("Android") : imp.defaultSampleSettings;
+                        double sec = c.length; int ch = imp.forceToMono ? 1 : c.channels; double rate = ss.sampleRateSetting == AudioSampleRateSetting.OverrideSampleRate ? ss.sampleRateOverride : c.frequency;
+                        double bytes = ss.compressionFormat == AudioCompressionFormat.ADPCM ? sec * rate * ch * 0.5 + 64
+                                     : ss.compressionFormat == AudioCompressionFormat.Vorbis ? sec * ch * (48000 + 112000 * ss.quality) / 8.0 * (rate / 44100.0)
+                                     : sec * rate * ch * 2;
+                        if (ss.loadType == AudioClipLoadType.DecompressOnLoad) bytes = sec * rate * ch * 2;
+                        if (ss.loadType == AudioClipLoadType.Streaming) streamed += (long)bytes; else resident += (long)bytes;
+                    }
+                Ok($"memory estimate (Android): resident {resident / 1024} KB, streamed from disk {streamed / 1024} KB (+ ~200 KB buffer per playing stream)");
             }
 
             string text = $"Hollow Hours audio check {DateTime.Now:yyyy-MM-dd HH:mm}: {(fails == 0 ? "PASS" : fails + " FAIL")}\n" + log;
@@ -559,6 +729,22 @@ namespace HollowHours.EditorTools
             File.WriteAllText(outPath, text);
             Debug.Log("[AudioBuilder.Check] " + text);
             if (Application.isBatchMode) EditorApplication.Exit(fails == 0 ? 0 : 1);
+        }
+
+        /// <summary>Bank ids that the audio runtime code names as string literals (so a renamed/missing clip fails Check).</summary>
+        static IEnumerable<string> RuntimeBankLiterals()
+        {
+            string dir = Path.Combine(Application.dataPath, "HollowHours/Scripts/Runtime/Audio");
+            if (!Directory.Exists(dir)) yield break;
+            var rx = new Regex("\"((?:st|ui|hunter|cp|ledger|mus|emit|land|bodyfall|vault|slide|stumble|grab|cloth|jump|crawl|sfx|fs|vending|crow|heli|train)_[a-z0-9_]+|cloth|jump|land|crawl|bodyfall)\"");
+            var seen = new HashSet<string>();
+            foreach (var f in Directory.GetFiles(dir, "*.cs"))
+                foreach (Match m in rx.Matches(File.ReadAllText(f)))
+                {
+                    string id = m.Groups[1].Value;
+                    if (id.EndsWith("_") || id == "fs_concrete_" || id.StartsWith("hunter_step_") || id.StartsWith("ledger_") && id == "ledger_") continue;
+                    if (seen.Add(id)) yield return id;
+                }
         }
 
         /// <summary>Batch entry: BuildAll then Check.</summary>

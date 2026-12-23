@@ -1,0 +1,1675 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ee6aee2365a0cdc468206dfc9a1199b5, type: 3}
+  m_Name: HH_Audio
+  m_EditorClassIdentifier: Assembly-CSharp::HollowHours.Audio.AudioLibrary
+  mixer: {fileID: 24100000, guid: 07d53fae85df477408e758ab46f3280a, type: 2}
+  banks:
+  - id: alarm
+    clips:
+    - {fileID: 8300000, guid: 0d64d7a34c864b84aa22d32c922176f3, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: amb_carpark_room_loop
+    clips:
+    - {fileID: 8300000, guid: c489a844e3b9d7d438c0bfc1a691a2de, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 3
+  - id: amb_city_hum_loop
+    clips:
+    - {fileID: 8300000, guid: aaf0397ba4cb3e54f89c77724976490a, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 3
+  - id: amb_rain_awning_loop
+    clips:
+    - {fileID: 8300000, guid: cc4b17d56cc8afc41800fab4d123e4fb, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 3
+  - id: amb_rain_covered_loop
+    clips:
+    - {fileID: 8300000, guid: f6be8e58d2d35c84f9c912bdf28dfb5a, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 3
+  - id: amb_rain_far_loop
+    clips:
+    - {fileID: 8300000, guid: 18410621396aac640b8bc464d57ebdc2, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 3
+  - id: amb_rain_open_loop
+    clips:
+    - {fileID: 8300000, guid: c2a87985d75893d47ba939b1aae23bca, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 3
+  - id: amb_wind_loop
+    clips:
+    - {fileID: 8300000, guid: e5a639f1639541e4cb2976ab5ed6a855, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 3
+  - id: bodyfall
+    clips:
+    - {fileID: 8300000, guid: 58f435d4d053dcf4aa311775f926aa0c, type: 3}
+    - {fileID: 8300000, guid: aceb62dfb8c2dc64c8788807ac8cc575, type: 3}
+    - {fileID: 8300000, guid: ba0daacdd21759a42a3cf4ec71342ce6, type: 3}
+    - {fileID: 8300000, guid: ce5a064bd34d4ba44a41fb51f3942307, type: 3}
+    volume: 0.9
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: broadcast_chime_down
+    clips:
+    - {fileID: 8300000, guid: 19a22dc4c00041645bc95f28e990b360, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: broadcast_chime_up
+    clips:
+    - {fileID: 8300000, guid: 8ba9044b2f5b6c9409f5944b97a155a7, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: can_roll
+    clips:
+    - {fileID: 8300000, guid: c7a9004a883e6ad4cb5c6f6bf4e553c9, type: 3}
+    - {fileID: 8300000, guid: 5ce5888c9933fdd43b0138a473448c72, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: chime
+    clips:
+    - {fileID: 8300000, guid: 95a1c393724e02e4b8dbeb2759ddac23, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: clank_far
+    clips:
+    - {fileID: 8300000, guid: 894695f808cf5ae4aa81c1daaf910106, type: 3}
+    - {fileID: 8300000, guid: eb718fcb22f660b45b569b126ae01278, type: 3}
+    - {fileID: 8300000, guid: b0b70319c8da65347afc260c8fb04d8c, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: cloth
+    clips:
+    - {fileID: 8300000, guid: b7cb5f871421d8345b25bbbf3bc61e12, type: 3}
+    - {fileID: 8300000, guid: 1b27af3617090a54696b0d874efcd7c5, type: 3}
+    - {fileID: 8300000, guid: 150de6ba15ff2dc48bd3be86c15a8a09, type: 3}
+    - {fileID: 8300000, guid: 142730355ee5c34479b3375ddb0bf87e, type: 3}
+    - {fileID: 8300000, guid: eede2430878ec5845a12ab5b2600816b, type: 3}
+    - {fileID: 8300000, guid: 723398ef239a6284d897ad6880b2a5e6, type: 3}
+    - {fileID: 8300000, guid: 9918b079c070d0f40a73379bdb50533b, type: 3}
+    - {fileID: 8300000, guid: d363b50857690844cb8916f8acb3d326, type: 3}
+    volume: 0.5
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: cp_alarm_arm
+    clips:
+    - {fileID: 8300000, guid: 0efa18ccb5f2b154fb3e096abdd94135, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 2
+  - id: cp_alarm_disarm
+    clips:
+    - {fileID: 8300000, guid: ca4eafcaee88da94bb0622cecfae6540, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 2
+  - id: cp_alarm_loop
+    clips:
+    - {fileID: 8300000, guid: bd3bae66f4013724086da80a0f2a3855, type: 3}
+    - {fileID: 8300000, guid: 2c81d9bbaab261540983315e1a3a3068, type: 3}
+    - {fileID: 8300000, guid: 86b7be5128116864eac2f25d91980c05, type: 3}
+    - {fileID: 8300000, guid: d80ec9c2f25b0fc4a8cc678495351b4d, type: 3}
+    volume: 0.75
+    pitch: {x: 1, y: 1}
+    bus: 2
+  - id: cp_breaker_off
+    clips:
+    - {fileID: 8300000, guid: 3e532d695da1da14997bcf33784c2d07, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: cp_breaker_on
+    clips:
+    - {fileID: 8300000, guid: 31e2108382b46dd45adc8eaa96faa4cb, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: cp_creak
+    clips:
+    - {fileID: 8300000, guid: d1229078f0538314d8eb83d9fd0981d9, type: 3}
+    - {fileID: 8300000, guid: 1a9b2fbb7387bab44b2ba9bd7a4a87a6, type: 3}
+    - {fileID: 8300000, guid: 0e690cd2dd612944dad0f2667ae96090, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: cp_drip
+    clips:
+    - {fileID: 8300000, guid: bba5898c75fd10e48ae4a9a6a8ca8847, type: 3}
+    - {fileID: 8300000, guid: f55d7586d85424b4096b4c0a0f0d983f, type: 3}
+    - {fileID: 8300000, guid: d1e39a0cd8dd440439d55be20b2cf07e, type: 3}
+    - {fileID: 8300000, guid: 86772137e76f5904b9955d4274494847, type: 3}
+    - {fileID: 8300000, guid: 84e1e605b25a98741a413e3ff1dbd3de, type: 3}
+    - {fileID: 8300000, guid: 6bd624b2cee63254f937ff1016b28524, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: cp_scrape_far
+    clips:
+    - {fileID: 8300000, guid: ab7d1cbca6e5abe4ca04a6e426a7d391, type: 3}
+    - {fileID: 8300000, guid: abbd454a2973eb34aac94e44c65d3d75, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: crawl
+    clips:
+    - {fileID: 8300000, guid: 7f648b9160cd56c41bdbd1955a3fcf78, type: 3}
+    - {fileID: 8300000, guid: d8fc44b24f8d0e04c9e0167a902c9d9c, type: 3}
+    - {fileID: 8300000, guid: 2b43a3e5f7557694ab3e73e8f17df2be, type: 3}
+    - {fileID: 8300000, guid: 179e2f0ffd2585549947b3f2eb7e8bbf, type: 3}
+    - {fileID: 8300000, guid: d991c6b6fef91684c999858bd370b1f1, type: 3}
+    - {fileID: 8300000, guid: b90e8af71ea271d4b9e55fef2fcbb265, type: 3}
+    volume: 0.8
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: crow
+    clips:
+    - {fileID: 8300000, guid: ff00b7674b28c17459666ab9473a5abd, type: 3}
+    - {fileID: 8300000, guid: e7350ee6a4019654e8271cf23a431701, type: 3}
+    - {fileID: 8300000, guid: 61e2f5ff6fa85e143996220b2f7feff1, type: 3}
+    - {fileID: 8300000, guid: 4fa82d623a71dad4fa0d78cb7d3963ff, type: 3}
+    - {fileID: 8300000, guid: 9bb3541b5375ff04d9e49554c7169e46, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: dawn
+    clips:
+    - {fileID: 8300000, guid: 05a1f5c7470315b44b0353c9427b97d5, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: drip_concrete
+    clips:
+    - {fileID: 8300000, guid: c708d848b6f5e214ea303e57f24e9b21, type: 3}
+    - {fileID: 8300000, guid: c55ea949af9a8d645a4ed8b8fd5b83cd, type: 3}
+    - {fileID: 8300000, guid: 830efb930ca2b4747af3c17c96b71e32, type: 3}
+    - {fileID: 8300000, guid: 02556288ec7b05a4380de6df07f4246d, type: 3}
+    - {fileID: 8300000, guid: 01bc6884112c9bc40b28e07d2b45384e, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: drip_metal
+    clips:
+    - {fileID: 8300000, guid: 2387fa64939842e489b3490809a5d5e5, type: 3}
+    - {fileID: 8300000, guid: 6abb3f3fa3575cd4abf68fde0db0d287, type: 3}
+    - {fileID: 8300000, guid: 76de3c7327cea774f80f11c7e96611b9, type: 3}
+    - {fileID: 8300000, guid: b21315ab85636d745b420c78723eaa0d, type: 3}
+    - {fileID: 8300000, guid: 251350097a0227b4b8ca7b2e111386f1, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: drip_puddle
+    clips:
+    - {fileID: 8300000, guid: 0a648ff62f65f184ca28c386b112232a, type: 3}
+    - {fileID: 8300000, guid: 2060751fba8a51240bb36804d7e61723, type: 3}
+    - {fileID: 8300000, guid: f55e0c86eab58c34f93be91c7eba3aaa, type: 3}
+    - {fileID: 8300000, guid: 6c01e25db8903174dbf60701f726e605, type: 3}
+    - {fileID: 8300000, guid: adae7233fc4d7374f938c88351900f3a, type: 3}
+    - {fileID: 8300000, guid: ad3aec2eaa1aa2c40ab0797971c409aa, type: 3}
+    - {fileID: 8300000, guid: 227ab6ba808ef1b46815bed962646de2, type: 3}
+    - {fileID: 8300000, guid: dd814e76e02f7d043ad3abe68418a3e5, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: emit_ac_unit_loop
+    clips:
+    - {fileID: 8300000, guid: 7e1ff3adf1c79594bae116b535326ee2, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 3
+  - id: emit_downpipe_loop
+    clips:
+    - {fileID: 8300000, guid: 7538b1fddaada494b998382ce3f50553, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 3
+  - id: emit_fluoro_loop
+    clips:
+    - {fileID: 8300000, guid: 7b0f161105027564f93ae42052e1bc3e, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 3
+  - id: emit_gutter_loop
+    clips:
+    - {fileID: 8300000, guid: 6fe0c6ab5b3458e4bb17cfef89de967f, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 3
+  - id: emit_neon_loop
+    clips:
+    - {fileID: 8300000, guid: 415d034c2969c3c43b303cd89bc4d90f, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 3
+  - id: emit_torch_loop
+    clips:
+    - {fileID: 8300000, guid: 783858a8f03654b46a1892dd04076cfe, type: 3}
+    volume: 0.5
+    pitch: {x: 1, y: 1}
+    bus: 3
+  - id: emit_vending_loop
+    clips:
+    - {fileID: 8300000, guid: dfaa110b411fb2e4da41434ff9204f2f, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 3
+  - id: fs_asphalt_hard
+    clips:
+    - {fileID: 8300000, guid: 8b2b130a8df02b0468372e7bd725bf86, type: 3}
+    - {fileID: 8300000, guid: 1e38ca025e6cb744e9e8c2b6e12c5523, type: 3}
+    - {fileID: 8300000, guid: 0a032ea2e8fe8634b9e93b3b97984937, type: 3}
+    - {fileID: 8300000, guid: 21667f0f9208076479de00eca2f2ab55, type: 3}
+    - {fileID: 8300000, guid: ea4852238a64389409fe095e23aa19a8, type: 3}
+    - {fileID: 8300000, guid: 5c64381648bb1eb4399c82c443c5dd3a, type: 3}
+    - {fileID: 8300000, guid: 24b94927d4d4b2947a9cab50b6e5ccd7, type: 3}
+    - {fileID: 8300000, guid: 859467222938b894588f89d84c9e69db, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: fs_asphalt_soft
+    clips:
+    - {fileID: 8300000, guid: 8afd1b0a07a758d46809042bb2894fe1, type: 3}
+    - {fileID: 8300000, guid: c13e3343ca1ed884c854993a599d247c, type: 3}
+    - {fileID: 8300000, guid: 759e4ba77e739df409806f7987a281e8, type: 3}
+    - {fileID: 8300000, guid: ff954f79fdd1ff348a85db23cd5e3126, type: 3}
+    - {fileID: 8300000, guid: 441c696e16a8c4c4caa38eabd405b8aa, type: 3}
+    - {fileID: 8300000, guid: 530a3dacf882cec459d066f292fd472e, type: 3}
+    - {fileID: 8300000, guid: 116e3f0025b891e4a8bb8bcf876a9cb8, type: 3}
+    - {fileID: 8300000, guid: 2ad4180733ff00d46adbea2d6aec9bed, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: fs_carpet_hard
+    clips:
+    - {fileID: 8300000, guid: cb001e0f21b5420459513261b4c24424, type: 3}
+    - {fileID: 8300000, guid: 8fb4d57ee622a7942858fd2b21987d6f, type: 3}
+    - {fileID: 8300000, guid: a1fc6483327389f4eabf6f88b5233aa8, type: 3}
+    - {fileID: 8300000, guid: 5887cb5184a79154db6614d2431105da, type: 3}
+    - {fileID: 8300000, guid: ae922df048842a449a3e93e8e5cf4dcd, type: 3}
+    - {fileID: 8300000, guid: 4e8c138181df67b4fa4a1da4db7b5b88, type: 3}
+    - {fileID: 8300000, guid: b8702121f0bee1c4696490dbadfc9fa9, type: 3}
+    - {fileID: 8300000, guid: 284be232a3517414c91524024566cea2, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: fs_carpet_soft
+    clips:
+    - {fileID: 8300000, guid: 693cf2a25436dcc42928138fda02d544, type: 3}
+    - {fileID: 8300000, guid: 6fe816e0e1bf8984aa5cae194fa22293, type: 3}
+    - {fileID: 8300000, guid: cadab700405e9744e912d34502447cad, type: 3}
+    - {fileID: 8300000, guid: aea0c27241756bc40aa035ccccee797e, type: 3}
+    - {fileID: 8300000, guid: 80f1023fd9f57314d94eb09aec30edfc, type: 3}
+    - {fileID: 8300000, guid: 74ba8b688a82a8d4e92f35b3ada355ba, type: 3}
+    - {fileID: 8300000, guid: efbb6a8c26a8123499d7939085b6f8c8, type: 3}
+    - {fileID: 8300000, guid: d91f73f08c14af44486891e4b16cdd8d, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: fs_concrete_hard
+    clips:
+    - {fileID: 8300000, guid: 4e886342083e97a4889c60523a18dd3c, type: 3}
+    - {fileID: 8300000, guid: 7698f6726e5c9ee49825cb2e04084398, type: 3}
+    - {fileID: 8300000, guid: e6169495f969a3e4f968fc68370f5960, type: 3}
+    - {fileID: 8300000, guid: 68ad6ff0332ad6a459cd98efb9764021, type: 3}
+    - {fileID: 8300000, guid: 0d53434d67023574a836fd465d8dbea5, type: 3}
+    - {fileID: 8300000, guid: fce2335e676953a48b8dfea692bbd7e7, type: 3}
+    - {fileID: 8300000, guid: 1256dbcfb54df4047a7c143a845ae1a6, type: 3}
+    - {fileID: 8300000, guid: a20f6b0f7ee8a874cb64ba713a7f3898, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: fs_concrete_soft
+    clips:
+    - {fileID: 8300000, guid: 362a39a668cb6d64187a7c8fc8f65d8a, type: 3}
+    - {fileID: 8300000, guid: 22006897f69108d45818db0330e1b0ce, type: 3}
+    - {fileID: 8300000, guid: 2c1387893fbc2824a8cb72686002d797, type: 3}
+    - {fileID: 8300000, guid: 2c0fe335cd178b444bc05674dd186e58, type: 3}
+    - {fileID: 8300000, guid: 4ae1f3d45e5d43c43a79194552c1bc68, type: 3}
+    - {fileID: 8300000, guid: ad1fdc693f0180849944a4b8f398be14, type: 3}
+    - {fileID: 8300000, guid: 8cf4875a6da94c940b64aa545eaf55c7, type: 3}
+    - {fileID: 8300000, guid: 3056349454e632d4baccd5abee54bd0d, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: fs_metal_hard
+    clips:
+    - {fileID: 8300000, guid: 84441f8c1b2f558449e950419ec91c6e, type: 3}
+    - {fileID: 8300000, guid: 960f7abe0cdf85242b04e5a592edc728, type: 3}
+    - {fileID: 8300000, guid: 00460a552e9633844a4334febd52b905, type: 3}
+    - {fileID: 8300000, guid: bb00763b3fcfff54a99dc87a3cfe9431, type: 3}
+    - {fileID: 8300000, guid: 62d72a837b06964479188b0cd7772f77, type: 3}
+    - {fileID: 8300000, guid: cb741004bad72e84d9078a8e4cab1bdf, type: 3}
+    - {fileID: 8300000, guid: c853367de70c9be47aefa2c9c3ab4ce9, type: 3}
+    - {fileID: 8300000, guid: ecfc7883b5435d548a4ed5ccbb55a1f9, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: fs_metal_soft
+    clips:
+    - {fileID: 8300000, guid: 6e8df8a40d7ce0643b111357e883913e, type: 3}
+    - {fileID: 8300000, guid: 98b7d5311ba883d47b30870c976277af, type: 3}
+    - {fileID: 8300000, guid: 71b8297fd4f193f4190f50f277f257f3, type: 3}
+    - {fileID: 8300000, guid: c32721f6079e2f740961e261719dd1d1, type: 3}
+    - {fileID: 8300000, guid: 1b28e946deef5e34e91ef752f6fbc695, type: 3}
+    - {fileID: 8300000, guid: b85ff0c53c239c645b232ec2d4cd0626, type: 3}
+    - {fileID: 8300000, guid: b7e3db771efa9634097ff158494152be, type: 3}
+    - {fileID: 8300000, guid: 16272a3dbe2593a4e8079ebaaf69b88d, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: fs_puddle_hard
+    clips:
+    - {fileID: 8300000, guid: 91945318e2a25f2459677ad9f634aa76, type: 3}
+    - {fileID: 8300000, guid: 427d0426ffccb1d4ca3254abadcb4ecb, type: 3}
+    - {fileID: 8300000, guid: 285fdd6a8b2e9674696922a5fabe3b92, type: 3}
+    - {fileID: 8300000, guid: 510f2814ddf9f1549a60265540c87aa2, type: 3}
+    - {fileID: 8300000, guid: 911c608333578e4408ebcac50aec1c0c, type: 3}
+    - {fileID: 8300000, guid: c43bfac36a584aa4d91a5cb941b4ea61, type: 3}
+    - {fileID: 8300000, guid: 9c2f4b6b3c3c18f43b391e0d4eaf67ad, type: 3}
+    - {fileID: 8300000, guid: d509c8ad3bb8fc54da0b75e8fb126daa, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: fs_puddle_soft
+    clips:
+    - {fileID: 8300000, guid: 7800942ab5be3fc4fb493efa601d1a70, type: 3}
+    - {fileID: 8300000, guid: 616552f7b8efc5c4d8c26c00c19b26a5, type: 3}
+    - {fileID: 8300000, guid: 5258136f715c8fd4da816457cef6a544, type: 3}
+    - {fileID: 8300000, guid: 7a3f16b252f49874d967de770e3cdd30, type: 3}
+    - {fileID: 8300000, guid: d2f6a3a682accd545bbf24423ca43bb4, type: 3}
+    - {fileID: 8300000, guid: b0168d2ea9f8d8d4fa5a58fbe217e1b7, type: 3}
+    - {fileID: 8300000, guid: 0c0fe696fd8d5f6458ce3986c6107ea9, type: 3}
+    - {fileID: 8300000, guid: a18809bb32ef26f4bb074103d9d774e3, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: fs_tatami_hard
+    clips:
+    - {fileID: 8300000, guid: 011b5c91aa10681448498ec8d6011c71, type: 3}
+    - {fileID: 8300000, guid: 95318421eb1b33b4693ad3ca6938d847, type: 3}
+    - {fileID: 8300000, guid: 1dc8c9a4c45ab5e4ebd22bdbab3dc76a, type: 3}
+    - {fileID: 8300000, guid: 1f9ede60b0e916f479a4535329596ba0, type: 3}
+    - {fileID: 8300000, guid: 050130295d63e044494447a0a29efdc7, type: 3}
+    - {fileID: 8300000, guid: 3797b83907818254fb66412246bca468, type: 3}
+    - {fileID: 8300000, guid: cbe472fb8f665ff4f8f3a72f945a1612, type: 3}
+    - {fileID: 8300000, guid: cf294ee28786049499a55016c003230c, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: fs_tatami_soft
+    clips:
+    - {fileID: 8300000, guid: 29cbc6bee048d184e9a81df9da4ea985, type: 3}
+    - {fileID: 8300000, guid: 5b7c8fafcb6d5444fba3d1ec3badeb6e, type: 3}
+    - {fileID: 8300000, guid: dda1e9b17c9f93a49aaf40352e8f5738, type: 3}
+    - {fileID: 8300000, guid: f68a756f977bb3c4eb9f13e77cc9f9d0, type: 3}
+    - {fileID: 8300000, guid: 6c254aa6bd5cbad46a9366ea9116a0a8, type: 3}
+    - {fileID: 8300000, guid: ea20a00f9af8e784c85600712932100f, type: 3}
+    - {fileID: 8300000, guid: 8171caad28209264c95599516a797a03, type: 3}
+    - {fileID: 8300000, guid: 124de34962b771e47a70975c831e464f, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: fs_train_hard
+    clips:
+    - {fileID: 8300000, guid: 78f24c118f677544d8327217582cbe07, type: 3}
+    - {fileID: 8300000, guid: 4ae895567253a3c4eab57fda664428ac, type: 3}
+    - {fileID: 8300000, guid: c5940e72f5c2c9d4bb0d4a4ad5303892, type: 3}
+    - {fileID: 8300000, guid: 5b1b38a39aa43254f817e96f2ae51777, type: 3}
+    - {fileID: 8300000, guid: ad4a2bc4a76ec8f4da709afb4ceeff8d, type: 3}
+    - {fileID: 8300000, guid: 29ad52775ef19884f9887078bc0c0b78, type: 3}
+    - {fileID: 8300000, guid: 17a3d4f009f442d40a986df3ca6730f8, type: 3}
+    - {fileID: 8300000, guid: 74a8aae347d64c5439a9743e776c3e7b, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: fs_train_soft
+    clips:
+    - {fileID: 8300000, guid: 540f241aa17597a4da9f5d76da494ec0, type: 3}
+    - {fileID: 8300000, guid: 9356e0e29ef47ab4abf5c40d2c953a33, type: 3}
+    - {fileID: 8300000, guid: 9f0e9d92a6db67248b699c171f17f0a5, type: 3}
+    - {fileID: 8300000, guid: 09872a990d607894b81753e479bd185c, type: 3}
+    - {fileID: 8300000, guid: 6858ab936bdc09b44a490b7cc3f78974, type: 3}
+    - {fileID: 8300000, guid: 86788ddf37c79e6458d6495d03e64fc2, type: 3}
+    - {fileID: 8300000, guid: 906843ce3c06c5b48a6ff85ff7d25a35, type: 3}
+    - {fileID: 8300000, guid: 36d6f36f1bd5c5547ab442fdfbea4754, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: fs_wood_hard
+    clips:
+    - {fileID: 8300000, guid: 7008a654e5cc0504f88d482e360e33f0, type: 3}
+    - {fileID: 8300000, guid: 2d92275aa05142f4d98a5975366cab5a, type: 3}
+    - {fileID: 8300000, guid: dc1994a18c3ffa548803cb25d0cf3a28, type: 3}
+    - {fileID: 8300000, guid: d00616468afd10349a5ca5438cc24fc1, type: 3}
+    - {fileID: 8300000, guid: 166fe1f2b32e9be4d9abd5749206ae18, type: 3}
+    - {fileID: 8300000, guid: 386d766ca520fa94c9f2604f88d28177, type: 3}
+    - {fileID: 8300000, guid: 2180a14eae9639043a2066d46108ef5e, type: 3}
+    - {fileID: 8300000, guid: 7dd617e41e77dac41b8c148c05a9a0bf, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: fs_wood_soft
+    clips:
+    - {fileID: 8300000, guid: c66620a801acd5e45a52f3036d9c3a4a, type: 3}
+    - {fileID: 8300000, guid: 32412c4c55693dd42ba0c954af76464d, type: 3}
+    - {fileID: 8300000, guid: 0f8de1fa5eec1cb4dad2cc4b8d645b2a, type: 3}
+    - {fileID: 8300000, guid: 5c553a1777e6c0a4b916a0351da03d21, type: 3}
+    - {fileID: 8300000, guid: b748aa0b98de72d4c8566e784d0a774c, type: 3}
+    - {fileID: 8300000, guid: b21b26a613c95c544ab5668371d5f1db, type: 3}
+    - {fileID: 8300000, guid: 19ee2a23a44d6bc438ace4378d09c7c6, type: 3}
+    - {fileID: 8300000, guid: 9b03116049b43e749941fccd6225d30b, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: glass
+    clips:
+    - {fileID: 8300000, guid: 4f8e0999e5daa5b46b080cadcb785e5b, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: grab
+    clips:
+    - {fileID: 8300000, guid: 34dca9ec38ad123449f951646ccafe35, type: 3}
+    - {fileID: 8300000, guid: 258d070811f1bbb438d85909a291e961, type: 3}
+    - {fileID: 8300000, guid: 71a79f026475da54497bddab95904f39, type: 3}
+    volume: 0.55
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: gust
+    clips:
+    - {fileID: 8300000, guid: b41eba7061bb1aa488e8a5934056d2a7, type: 3}
+    - {fileID: 8300000, guid: 48e91724f63d5fa49a5f5774ef4e2ffe, type: 3}
+    - {fileID: 8300000, guid: 87c9f52c1ec2bc54b9650a50d7d48d3d, type: 3}
+    - {fileID: 8300000, guid: 385bae4323507014ab76506c72696c17, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: heli_far
+    clips:
+    - {fileID: 8300000, guid: 02ff1ed1da3d99d41a38819d6970e51a, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: hit
+    clips:
+    - {fileID: 8300000, guid: b3ec57944b5756942a0a10f349462833, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: hunter_bark
+    clips:
+    - {fileID: 8300000, guid: 1697410ab17b0ed4abb519cf5300c6c9, type: 3}
+    - {fileID: 8300000, guid: 8225bfc272eebb8408db44b0a2a8f732, type: 3}
+    - {fileID: 8300000, guid: 469e59c1608ca4f42bd6fe363ff064cf, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: hunter_breath_calm_loop
+    clips:
+    - {fileID: 8300000, guid: c9b56fbaec934454d84c25889fcc2ede, type: 3}
+    volume: 0.75
+    pitch: {x: 1, y: 1}
+    bus: 3
+  - id: hunter_breath_hard_loop
+    clips:
+    - {fileID: 8300000, guid: 45c7343136546164f98dd42b43ab9803, type: 3}
+    volume: 0.85
+    pitch: {x: 1, y: 1}
+    bus: 3
+  - id: hunter_creak
+    clips:
+    - {fileID: 8300000, guid: 87389de8195db4e45a8c52e233b165bf, type: 3}
+    - {fileID: 8300000, guid: df2f62b133e02a048a0fb142ff3381e5, type: 3}
+    - {fileID: 8300000, guid: edab2519501d46f469ff18d77ca02416, type: 3}
+    - {fileID: 8300000, guid: 4d52bcdff73bcea46a63a98de67bb81d, type: 3}
+    volume: 0.7
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: hunter_exhale
+    clips:
+    - {fileID: 8300000, guid: 73bc5057a2ecf0149942fe3f24796565, type: 3}
+    - {fileID: 8300000, guid: b1b819dc8e609f7448eaf25565aa6055, type: 3}
+    - {fileID: 8300000, guid: 3357f84fc3f152c44810b8166dd25ebf, type: 3}
+    volume: 0.8
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: hunter_gear
+    clips:
+    - {fileID: 8300000, guid: 5c2df28b8e7f818428cad267bbdb59fb, type: 3}
+    - {fileID: 8300000, guid: f774ef5aadd1c04458508b4cf376f441, type: 3}
+    - {fileID: 8300000, guid: 64fb5d8b7cbc39b4da219511803d988b, type: 3}
+    - {fileID: 8300000, guid: 0ffd391d22134be4eb315e918e55071b, type: 3}
+    - {fileID: 8300000, guid: 17fc5312a55633442a78b55faf90a80d, type: 3}
+    - {fileID: 8300000, guid: 36965d2e4c62db642af619faa8126719, type: 3}
+    volume: 0.55
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: hunter_hit
+    clips:
+    - {fileID: 8300000, guid: fd929907771984b41b616ce913bfa4ea, type: 3}
+    - {fileID: 8300000, guid: cc32453e35fc86e4ba0e8d23dde42fe3, type: 3}
+    - {fileID: 8300000, guid: 70c0822acb66ecc4484e3fa4fc58e2b2, type: 3}
+    - {fileID: 8300000, guid: 768a43d0a0cc72d42aee505347770e2f, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: hunter_lockon
+    clips:
+    - {fileID: 8300000, guid: 85dc3cb07e5d2804581b925cac9a49cf, type: 3}
+    - {fileID: 8300000, guid: d3f63124a1b9acc49957506e8cdbadc7, type: 3}
+    - {fileID: 8300000, guid: 5c3ab769a6e87c2489a2e6a19245052a, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: hunter_scrape
+    clips:
+    - {fileID: 8300000, guid: 20416a17e83e5ea438218911acaf01db, type: 3}
+    - {fileID: 8300000, guid: 7ea41f2f2f3ae3845a3c000d4b91ffaf, type: 3}
+    - {fileID: 8300000, guid: 2479fa5a0b849074e86d5d00c547a2dc, type: 3}
+    volume: 0.85
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: hunter_step_asphalt
+    clips:
+    - {fileID: 8300000, guid: 2157f78f678faa44abaef31a379966b8, type: 3}
+    - {fileID: 8300000, guid: 8633b5a2bfc13834c8b1d16ee7114114, type: 3}
+    - {fileID: 8300000, guid: b6705b180996d0a458d9215ff4f1300f, type: 3}
+    - {fileID: 8300000, guid: a01a767569af91642b9489220d846cc4, type: 3}
+    - {fileID: 8300000, guid: d364c32cf5c46e34da67933958bb4c18, type: 3}
+    - {fileID: 8300000, guid: 7a582403697b8fa4e88297cb7bfad847, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: hunter_step_concrete
+    clips:
+    - {fileID: 8300000, guid: 429009e210b77e94aa02dd60df733e25, type: 3}
+    - {fileID: 8300000, guid: f1c4806ab73046449933eb2eecca327d, type: 3}
+    - {fileID: 8300000, guid: 3c3d5b3cfe079cb4a94fa5ff4cb272fc, type: 3}
+    - {fileID: 8300000, guid: cd3325b73b4d30b42833813395a6fd75, type: 3}
+    - {fileID: 8300000, guid: 37d9159b36106bc428ab1b9a333d8107, type: 3}
+    - {fileID: 8300000, guid: 08923fb752b543344b7f04d368a8065c, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: hunter_step_metal
+    clips:
+    - {fileID: 8300000, guid: 8a222062603235b4a8e5446f2510000d, type: 3}
+    - {fileID: 8300000, guid: adcc70bf2f824664fa6deaec4876132e, type: 3}
+    - {fileID: 8300000, guid: 4c0b149dc09b45046bcfc4f700584ff0, type: 3}
+    - {fileID: 8300000, guid: 74de465a47d450d42b719ab46ecafb55, type: 3}
+    - {fileID: 8300000, guid: c5d3f4bb432fc0146b57c0f69506cb9d, type: 3}
+    - {fileID: 8300000, guid: 4b2247a1306b11e4db17bfcf94def89f, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: hunter_step_puddle
+    clips:
+    - {fileID: 8300000, guid: b872b16800aeb794ebca724aebe70bd6, type: 3}
+    - {fileID: 8300000, guid: 2106acedaa4e09a47b9042ca4afcd393, type: 3}
+    - {fileID: 8300000, guid: 2ad5abc0c5fe31740928a85a6d2df7f9, type: 3}
+    - {fileID: 8300000, guid: 6b91bcc6e5f1701429662ee963b3714c, type: 3}
+    - {fileID: 8300000, guid: 7c085e5e4b2793243baa5018222de0db, type: 3}
+    - {fileID: 8300000, guid: d8df103dc2129e5498247daa50ed7593, type: 3}
+    volume: 1
+    pitch: {x: 0.93, y: 1.06}
+    bus: 2
+  - id: hunter_swing
+    clips:
+    - {fileID: 8300000, guid: 1acb9bb5108466b42a8984ff0548aad8, type: 3}
+    - {fileID: 8300000, guid: f9484747576aedb45acbbb51605ffa79, type: 3}
+    - {fileID: 8300000, guid: 01280605e5c648b4f8736eed5fe79ec1, type: 3}
+    - {fileID: 8300000, guid: 40b928e31d72afa43b5eb1d87e1f2def, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: hunter_swing_tail
+    clips:
+    - {fileID: 8300000, guid: 73cc0c3b6c266e24899f545df51b3044, type: 3}
+    - {fileID: 8300000, guid: ebfb97725fcf9124097f6e54b3d2411f, type: 3}
+    - {fileID: 8300000, guid: 749dc7f267376624e8caf107d436f255, type: 3}
+    - {fileID: 8300000, guid: b843313855f60cf47a172318b1ecce3c, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: impact
+    clips:
+    - {fileID: 8300000, guid: cb99ab3027c0be54c931b81c64a3ac5e, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: jump
+    clips:
+    - {fileID: 8300000, guid: fe840c1c0e4f47f44a57909b806bd758, type: 3}
+    - {fileID: 8300000, guid: e60dde71da93aca48afcc164bca484f7, type: 3}
+    - {fileID: 8300000, guid: 0afca95013f0a1040a6cee533fe12a0b, type: 3}
+    - {fileID: 8300000, guid: d8a7a486f40f369418ab6bc421401efc, type: 3}
+    volume: 0.6
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: land
+    clips:
+    - {fileID: 8300000, guid: 4b0538c4f873448499b9cf385367b61f, type: 3}
+    - {fileID: 8300000, guid: ea2942881c27cbf40b0e18fcacdc17d0, type: 3}
+    - {fileID: 8300000, guid: b7459b3b09c7afb48bc592ca1dd507fa, type: 3}
+    - {fileID: 8300000, guid: 092c6a9a3e31c3c4b8c52bec5efb5d5f, type: 3}
+    volume: 0.7
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: land_heavy
+    clips:
+    - {fileID: 8300000, guid: ae83dede8f4079844b6f06cdd3e0ce2c, type: 3}
+    - {fileID: 8300000, guid: 39c4bb15c30955d4486c4a98a791bf33, type: 3}
+    - {fileID: 8300000, guid: 52311ed5114ecad449c13ea3eee3a00d, type: 3}
+    - {fileID: 8300000, guid: 8ad6ef36f455647428b19750a71add69, type: 3}
+    volume: 0.85
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: lantern_lit
+    clips:
+    - {fileID: 8300000, guid: 5edaa49d7e509d74b97075a5ea67cfa2, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: ledger_bell
+    clips:
+    - {fileID: 8300000, guid: 09bbef5364ccea54c878ebca1e0b2236, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 2
+  - id: ledger_bolts
+    clips:
+    - {fileID: 8300000, guid: 9951ece5b74c84e4e82d2ed418e6fa24, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: ledger_books_closed
+    clips:
+    - {fileID: 8300000, guid: 028e0302d90198743a1d14f46fa91e35, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: ledger_box_open
+    clips:
+    - {fileID: 8300000, guid: 615d6a8a62ccfd84bacf01b242e95ec4, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: ledger_collect
+    clips:
+    - {fileID: 8300000, guid: 7bf1a5251d43e4a4e8704b9f96cd3112, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: ledger_drum_click
+    clips:
+    - {fileID: 8300000, guid: 83bdc0729ea4b6545a81286745b08009, type: 3}
+    - {fileID: 8300000, guid: 1f2b8e569677f3f439dc2ee4247e29f0, type: 3}
+    - {fileID: 8300000, guid: d18364ae4fa06b64fae8d0d9bc649f53, type: 3}
+    volume: 0.7
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: ledger_trap
+    clips:
+    - {fileID: 8300000, guid: c21636b7c42302b4cb0c78d0d49071fa, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: ledger_vault_open
+    clips:
+    - {fileID: 8300000, guid: 99e348d80089fad4ab5c48aaa4688640, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: lockon
+    clips:
+    - {fileID: 8300000, guid: 43d162c56e29a2d488d9fd11b1c2c603, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: mus_opening
+    clips:
+    - {fileID: 8300000, guid: 4c227202ad9074b40b9dda2e6d00c63e, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: mus_opening_loop
+    clips:
+    - {fileID: 8300000, guid: 4c227202ad9074b40b9dda2e6d00c63e, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: mus_tension_bed
+    clips:
+    - {fileID: 8300000, guid: 1be4d066192981d4ea988d09d21fd991, type: 3}
+    volume: 0.9
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: mus_tension_bed_loop
+    clips:
+    - {fileID: 8300000, guid: 1be4d066192981d4ea988d09d21fd991, type: 3}
+    volume: 0.9
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: mus_tension_chase
+    clips:
+    - {fileID: 8300000, guid: 320e8be5fa2ea6047bdb2d3b7027d798, type: 3}
+    volume: 0.75
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: mus_tension_chase_loop
+    clips:
+    - {fileID: 8300000, guid: 320e8be5fa2ea6047bdb2d3b7027d798, type: 3}
+    volume: 0.75
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: mus_tension_high
+    clips:
+    - {fileID: 8300000, guid: 321205ae2aa2eb44ab0fdaae6e9eb582, type: 3}
+    volume: 0.6
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: mus_tension_high_loop
+    clips:
+    - {fileID: 8300000, guid: 321205ae2aa2eb44ab0fdaae6e9eb582, type: 3}
+    volume: 0.6
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: mus_tension_pulse
+    clips:
+    - {fileID: 8300000, guid: f3da250e0dfc9ab41ab2f168e9467473, type: 3}
+    volume: 0.8
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: mus_tension_pulse_loop
+    clips:
+    - {fileID: 8300000, guid: f3da250e0dfc9ab41ab2f168e9467473, type: 3}
+    volume: 0.8
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: mus_title
+    clips:
+    - {fileID: 8300000, guid: a69cf8b2bc5b5674ca5a5a97080b5b46, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: mus_title_loop
+    clips:
+    - {fileID: 8300000, guid: a69cf8b2bc5b5674ca5a5a97080b5b46, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: phone_buzz
+    clips:
+    - {fileID: 8300000, guid: 41667bb9c7c75ac46ade71e53de018c4, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: redlight_death
+    clips:
+    - {fileID: 8300000, guid: 4ae4dc3b81ab83348a32664598997b23, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: redlight_drone
+    clips:
+    - {fileID: 8300000, guid: 73716f3cae1cf6743979806a8a4d0c93, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: roar
+    clips:
+    - {fileID: 8300000, guid: 33428d4118d06564eaa37111ebf8b007, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: scrape
+    clips:
+    - {fileID: 8300000, guid: ed84ae67dff0d324b86bbd3c0a300321, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: sfx_heartbeat
+    clips:
+    - {fileID: 8300000, guid: 246d583e6065ce341b432c251cad1d1b, type: 3}
+    volume: 0.8
+    pitch: {x: 1, y: 1}
+    bus: 2
+  - id: shutter
+    clips:
+    - {fileID: 8300000, guid: 5bcd85e6b35ec194abe204f917e2506d, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: shutter_rattle
+    clips:
+    - {fileID: 8300000, guid: 09d4001dcdabb874698ebaf511e0f983, type: 3}
+    - {fileID: 8300000, guid: aa4b1b6fc13004742a38e5088e10fbf4, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: siren_far
+    clips:
+    - {fileID: 8300000, guid: a4bd5d3bf1c96104e85df5e71a5a1dc3, type: 3}
+    - {fileID: 8300000, guid: a93385a9501966c4786860a1cb4a69f3, type: 3}
+    - {fileID: 8300000, guid: c9969cbac10163349b2f84af26d1bf5e, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: slide
+    clips:
+    - {fileID: 8300000, guid: 75a9ef048b5eba94a892e10acf01419c, type: 3}
+    - {fileID: 8300000, guid: aa39204773d9e2342b6f600175edbeae, type: 3}
+    volume: 0.55
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: splash_near
+    clips:
+    - {fileID: 8300000, guid: 31cab3870b8a3614e872cdb422ac8e39, type: 3}
+    - {fileID: 8300000, guid: 0cc199f2adc45664ba487a824614b76c, type: 3}
+    - {fileID: 8300000, guid: 0aa59132d266f694db1e2dcfa6fc6217, type: 3}
+    - {fileID: 8300000, guid: 9299dca9bafb0a745ac6d3c22ba613e5, type: 3}
+    - {fileID: 8300000, guid: 05133701ef98b8247847a8598a2ac17e, type: 3}
+    - {fileID: 8300000, guid: 784102d6bfe347f4f8ba7604b89d35e8, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: st_ally_down
+    clips:
+    - {fileID: 8300000, guid: afd44be42522fc24fb4c4b438b90e2c0, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: st_death
+    clips:
+    - {fileID: 8300000, guid: 9f0bdce6fa38742498b51b02cdd887a8, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: st_downed
+    clips:
+    - {fileID: 8300000, guid: 98bb6933b73451740a411ad62b9d7a9e, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: st_grace_red
+    clips:
+    - {fileID: 8300000, guid: cc79ebe7617b4964eaab0e0649841e89, type: 3}
+    volume: 0.7
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: st_hunter_spotted
+    clips:
+    - {fileID: 8300000, guid: bf7489758d3ee834da557812de28e860, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: st_lantern_lit
+    clips:
+    - {fileID: 8300000, guid: 23536d1b6fe8c684ea473031228da890, type: 3}
+    volume: 0.85
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: st_revive
+    clips:
+    - {fileID: 8300000, guid: da6ef46a5dee5f64fab6221c19b2e67c, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: st_story_hit
+    clips:
+    - {fileID: 8300000, guid: 0e02d76a82a4bd84a815d98b0698c3ed, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: st_story_reveal
+    clips:
+    - {fileID: 8300000, guid: 4a69a5361840a8240a53e4bb20fdd579, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: st_story_soft
+    clips:
+    - {fileID: 8300000, guid: 41ce763db201c904e87e38a88722437b, type: 3}
+    volume: 0.8
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: st_trial_clear
+    clips:
+    - {fileID: 8300000, guid: a43ad42d63ff5014ca072d283d3a0ec5, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: st_trial_fail
+    clips:
+    - {fileID: 8300000, guid: 0a14a27e1927df944b4a9d3df34daf44, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: st_trial_start
+    clips:
+    - {fileID: 8300000, guid: 0cdf0d522baac1f44a8f0ae8dabdf9f1, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    bus: 1
+  - id: step
+    clips:
+    - {fileID: 8300000, guid: 57bd01adb80be424c8d3a7368e69cb72, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: story_blackout
+    clips:
+    - {fileID: 8300000, guid: c0f4da8fc08fcba48aaa9d9fb4495a50, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: story_station
+    clips:
+    - {fileID: 8300000, guid: 0d571a17fd672674b9d95a10b08c5092, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: stumble
+    clips:
+    - {fileID: 8300000, guid: 0a4dfd45cea3844409dc5c6f0ac5de86, type: 3}
+    - {fileID: 8300000, guid: 8301e0c507b76744aa144b5f4b5bf7c5, type: 3}
+    - {fileID: 8300000, guid: f99e0684701fb0649899676d6d5f5a3b, type: 3}
+    - {fileID: 8300000, guid: 35d0d62948f220d41870d81ec1c1c32d, type: 3}
+    volume: 0.6
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: swing
+    clips:
+    - {fileID: 8300000, guid: c835bea317f0d514db28662c189bf5e8, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: torch_click
+    clips:
+    - {fileID: 8300000, guid: 41eed682bcd0222408062137352feac1, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: tr_strap
+    clips:
+    - {fileID: 8300000, guid: f75c20477a24d5a49ac923ebeb657c6e, type: 3}
+    - {fileID: 8300000, guid: 732eb2e2dd71b384fae7863ef59116e3, type: 3}
+    - {fileID: 8300000, guid: 6474e6fc03a08e844914a42052b54868, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: train_far
+    clips:
+    - {fileID: 8300000, guid: 37b96027c9f625343aa84f7826c8e6a2, type: 3}
+    - {fileID: 8300000, guid: dec074698f0c83746a87838c6bbfb096, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: ui_back
+    clips:
+    - {fileID: 8300000, guid: 719279f1f32fdcc48ae6e367dd41994d, type: 3}
+    volume: 0.6
+    pitch: {x: 1, y: 1}
+    bus: 5
+  - id: ui_close
+    clips:
+    - {fileID: 8300000, guid: 507c29f229c66f6438a89bdf9a808fbf, type: 3}
+    volume: 0.5
+    pitch: {x: 1, y: 1}
+    bus: 5
+  - id: ui_confirm
+    clips:
+    - {fileID: 8300000, guid: 805ebc4e5d4e3f748955eea92cbeae38, type: 3}
+    volume: 0.6
+    pitch: {x: 1, y: 1}
+    bus: 5
+  - id: ui_error
+    clips:
+    - {fileID: 8300000, guid: e2380a18da72956469745e29d8dc04e0, type: 3}
+    volume: 0.6
+    pitch: {x: 1, y: 1}
+    bus: 5
+  - id: ui_hold_done
+    clips:
+    - {fileID: 8300000, guid: 248a07772fd351a459826144c6f98ae6, type: 3}
+    volume: 0.6
+    pitch: {x: 1, y: 1}
+    bus: 5
+  - id: ui_open
+    clips:
+    - {fileID: 8300000, guid: f5833496ec534e143be210918a5bd705, type: 3}
+    volume: 0.55
+    pitch: {x: 1, y: 1}
+    bus: 5
+  - id: ui_reveal
+    clips:
+    - {fileID: 8300000, guid: a0aa71ab4d6167a429a599afbf56d281, type: 3}
+    volume: 0.6
+    pitch: {x: 1, y: 1}
+    bus: 5
+  - id: ui_seal
+    clips:
+    - {fileID: 8300000, guid: ca98a101d8b96984da2f6f4a8fb67e44, type: 3}
+    volume: 0.8
+    pitch: {x: 1, y: 1}
+    bus: 5
+  - id: ui_slider
+    clips:
+    - {fileID: 8300000, guid: cf7302edc3c24c04b81ddc1bd7afaeb6, type: 3}
+    volume: 0.6
+    pitch: {x: 1, y: 1}
+    bus: 5
+  - id: ui_tap
+    clips:
+    - {fileID: 8300000, guid: f40e75a9d7559a348a4efad5eba56f15, type: 3}
+    volume: 0.7
+    pitch: {x: 1, y: 1}
+    bus: 5
+  - id: ui_toggle
+    clips:
+    - {fileID: 8300000, guid: d9ce65ea53acc534eba9a1a0baaff783, type: 3}
+    volume: 0.7
+    pitch: {x: 1, y: 1}
+    bus: 5
+  - id: vault
+    clips:
+    - {fileID: 8300000, guid: 30e019d44791a0441a79ea754569ba1d, type: 3}
+    - {fileID: 8300000, guid: ca3ce6923994b3d429f5bba42f03c223, type: 3}
+    - {fileID: 8300000, guid: fe7cf28289ec5224196c5f9e9a4a6c93, type: 3}
+    volume: 0.6
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  - id: vending_clunk
+    clips:
+    - {fileID: 8300000, guid: a2ae42386db5be441bb1d1e4ef52b8fa, type: 3}
+    - {fileID: 8300000, guid: 7c9871f4c7768fc47b3611667aa2bd43, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 3
+  - id: vote
+    clips:
+    - {fileID: 8300000, guid: 3562df53c39ff1f448202eeabdf26284, type: 3}
+    volume: 1
+    pitch: {x: 0.95, y: 1.05}
+    bus: 2
+  profiles:
+  - {fileID: 11400000, guid: 487ab1b40ec353141be1bc17b9ac4b2f, type: 2}
+  - {fileID: 11400000, guid: 37a14cc816e8d6a4988b89e4450b4d40, type: 2}
+  - {fileID: 11400000, guid: a63524e4f0b0c82429ad6b297d49b608, type: 2}
+  - {fileID: 11400000, guid: 3c7281d8f34979c48978e9f292d2aa2d, type: 2}
+  - {fileID: 11400000, guid: 6dca9772c35e7cb43a15632b52d150b5, type: 2}
+  - {fileID: 11400000, guid: 51dc28ab6f408e940a28a3921bc500c1, type: 2}
+  - {fileID: 11400000, guid: dc936b96034278444b11d312eeee7fca, type: 2}
+  fallbackProfile: {fileID: 11400000, guid: 179f56fa01595f743a509ec1be5959fb, type: 2}
+  voiceLines:
+  - id: pa_00
+    role: pa
+    japanese: "\u3053\u306E\u5217\u8ECA\u306F\u3001\u7D42\u70B9\u307E\u3067\u505C\u8ECA\u3044\u305F\u3057\u307E\u305B\u3093\u3002"
+    english: This train will not stop before the last station.
+    clip: {fileID: 8300000, guid: 58dc203f39d0d52428c83a968f9cd670, type: 3}
+    delay: 1.45
+    volume: 0.95
+  - id: pa_01
+    role: pa
+    japanese: "\u96FB\u6E90\u304C\u5FA9\u65E7\u3057\u307E\u3057\u305F\u3002\u91CD\u91CF\u8D85\u904E\u306E\u305F\u3081\u3001\u30D6\u30EC\u30FC\u30AD\u306F\u4F7F\u7528\u3067\u304D\u307E\u305B\u3093\u3002"
+    english: Power restored. The train is overweight; the brake cannot be used.
+    clip: {fileID: 8300000, guid: b382b1247fabc6b40a1027d118fa70d6, type: 3}
+    delay: 1.45
+    volume: 0.95
+  - id: pa_02
+    role: pa
+    japanese: "\u5F8C\u90E8\u8ECA\u4E21\u3092\u5207\u308A\u96E2\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
+    english: Uncouple the rear cars.
+    clip: {fileID: 8300000, guid: 8f583839066bc8f4d8b7f5d001568dd0, type: 3}
+    delay: 1.45
+    volume: 0.95
+  - id: pa_03
+    role: pa
+    japanese: "\u5F15\u304D\u7D9A\u304D\u30015\u53F7\u8ECA\u3092\u5207\u308A\u96E2\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
+    english: Now uncouple car 5.
+    clip: {fileID: 8300000, guid: 3ff5b0bfb75133441911fcda7febc7a1, type: 3}
+    delay: 1.45
+    volume: 0.95
+  - id: pa_04
+    role: pa
+    japanese: "\u30D6\u30EC\u30FC\u30AD\u304C\u4F7F\u7528\u53EF\u80FD\u306B\u306A\u308A\u307E\u3057\u305F\u3002\u4E21\u7AEF\u306E\u30D6\u30EC\u30FC\u30AD\u3092\u540C\u6642\u306B\u64CD\u4F5C\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
+    english: The brake is now available. Operate the brakes at both ends together.
+    clip: {fileID: 8300000, guid: 12fb3ac6efd82bc4c8cb41462de38e8b, type: 3}
+    delay: 1.45
+    volume: 0.95
+  - id: pa_04s
+    role: pa
+    japanese: "\u30D6\u30EC\u30FC\u30AD\u304C\u4F7F\u7528\u53EF\u80FD\u306B\u306A\u308A\u307E\u3057\u305F\u3002"
+    english: The brake is now available.
+    clip: {fileID: 8300000, guid: 8e2feccbb9898274982ef028ad8097a4, type: 3}
+    delay: 1.45
+    volume: 0.95
+  - id: pa_05
+    role: pa
+    japanese: "\u975E\u5E38\u30D6\u30EC\u30FC\u30AD\u4F5C\u52D5\u3002"
+    english: Emergency brake applied.
+    clip: {fileID: 8300000, guid: 4046fad8d23b8d347943164566821250, type: 3}
+    delay: 1.45
+    volume: 0.95
+  - id: pa_06
+    role: pa
+    japanese: "\u505C\u8ECA\u3057\u307E\u3057\u305F\u3002"
+    english: The train has stopped.
+    clip: {fileID: 8300000, guid: 3683fd4708e5fbc4ab6fe47b27cf9885, type: 3}
+    delay: 1.45
+    volume: 0.95
+  - id: alarm_car6
+    role: alarm
+    japanese: "6\u53F7\u8ECA\u3001\u5207\u308A\u96E2\u3057\u307E\u3059\u3002"
+    english: Car 6 is uncoupling.
+    clip: {fileID: 8300000, guid: 8ea707ba05178f54f854c5b3a8a7e598, type: 3}
+    delay: 0.55
+    volume: 0.95
+  - id: alarm_car5
+    role: alarm
+    japanese: "5\u53F7\u8ECA\u3001\u5207\u308A\u96E2\u3057\u307E\u3059\u3002"
+    english: Car 5 is uncoupling.
+    clip: {fileID: 8300000, guid: 26d00667bdacad24e93d9579562e8941, type: 3}
+    delay: 0.55
+    volume: 0.95
+  - id: speaker_00
+    role: speaker
+    japanese: "\u51FA\u53E3\u3092\u958B\u3051\u308D\u3002\u30D2\u30E5\u30FC\u30BA\u306F\u56DB\u3064\u3002"
+    english: Open the exit. Four fuses.
+    clip: {fileID: 8300000, guid: ad75d6c4c93b3844aa30b67ecffc6b0e, type: 3}
+    delay: 0.2
+    volume: 1
+  - id: speaker_01
+    role: speaker
+    japanese: "\u30D2\u30E5\u30FC\u30BA\u78BA\u8A8D\u3002\u6B8B\u308A\u4E09\u3064\u3002"
+    english: Fuse accepted. Three to go.
+    clip: {fileID: 8300000, guid: f6c2e1613679b8b429e257052e28a78a, type: 3}
+    delay: 0.2
+    volume: 1
+  - id: speaker_02
+    role: speaker
+    japanese: "\u6B8B\u308A\u4E8C\u3064\u3002"
+    english: Two to go.
+    clip: {fileID: 8300000, guid: 7defbbc7e6a7fc044b1678e4fd5f52f7, type: 3}
+    delay: 0.2
+    volume: 1
+  - id: speaker_03
+    role: speaker
+    japanese: "\u6B8B\u308A\u4E00\u3064\u3002"
+    english: One to go.
+    clip: {fileID: 8300000, guid: 6be872f42f530f14b92be0ac076c9dbf, type: 3}
+    delay: 0.2
+    volume: 1
+  - id: speaker_04
+    role: speaker
+    japanese: "\u96FB\u6E90\u5FA9\u65E7\u3002\u30B7\u30E3\u30C3\u30BF\u30FC\u3092\u958B\u653E\u3059\u308B\u3002"
+    english: Power restored. Opening the shutter.
+    clip: {fileID: 8300000, guid: c0303fccc44ba104099eb37010ad0d5d, type: 3}
+    delay: 0.2
+    volume: 1
+  - id: speaker_05
+    role: speaker
+    japanese: "\u516D\u5341\u79D2\u5F8C\u306B\u975E\u5E38\u30ED\u30C3\u30AF\u304C\u304B\u304B\u308B\u3002"
+    english: The emergency lock engages in sixty seconds.
+    clip: {fileID: 8300000, guid: 86dfb57f4f53a9042b537a5d221ac5b1, type: 3}
+    delay: 0.2
+    volume: 1
+  - id: speaker_06
+    role: speaker
+    japanese: "\u975E\u5E38\u30ED\u30C3\u30AF\u307E\u3067\u3001\u3042\u3068\u4E8C\u5206\u3002"
+    english: Two minutes until the emergency lock.
+    clip: {fileID: 8300000, guid: 3e69bdef19725ec4aae0d61a3e93c0f0, type: 3}
+    delay: 0.2
+    volume: 1
+  - id: speaker_07
+    role: speaker
+    japanese: "\u30B7\u30E3\u30C3\u30BF\u30FC\u9589\u9396\u307E\u3067\u3001\u5341\u79D2\u3002"
+    english: Ten seconds until the shutter closes.
+    clip: {fileID: 8300000, guid: 1307db770c90413488ae4d53ecc311ef, type: 3}
+    delay: 0.2
+    volume: 1
+  - id: clerk_00
+    role: clerk
+    japanese: "\u3044\u3089\u3063\u3057\u3083\u3044\u307E\u305B\u3002\u7686\u3055\u307E\u306B\u306F\u3001\u305D\u308C\u305E\u308C\u5F53\u5E97\u3078\u306E\u501F\u308A\u304C\u3054\u3056\u3044\u307E\u3059\u3002"
+    english: Welcome. Each of you owes this house something.
+    clip: {fileID: 8300000, guid: 8fa4d6cd093f91b4588ff7c45eb11f50, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: clerk_01
+    role: clerk
+    japanese: "\u53F0\u5E33\u306B\u3001\u3054\u81EA\u5206\u306E\u501F\u308A\u3092\u304A\u66F8\u304D\u304F\u3060\u3055\u3044\u3002\u5408\u8A08\u304C\u5408\u3048\u3070\u3001\u91D1\u5EAB\u306F\u958B\u304D\u307E\u3059\u3002"
+    english: Write your own debt in the ledger. If the total balances, the vault will open.
+    clip: {fileID: 8300000, guid: 6cf9e94522347b04d8727d66f63eda8c, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: clerk_02
+    role: clerk
+    japanese: "\u591A\u304F\u66F8\u304B\u308C\u305F\u65B9\u306B\u306F\u3001\u305D\u306E\u5DEE\u984D\u3092\u304A\u652F\u6255\u3044\u3057\u307E\u3059\u3002\u2026\u2026\u5C11\u306A\u304F\u66F8\u304B\u308C\u305F\u65B9\u306E\u61D0\u304B\u3089\u3002"
+    english: "Anyone who writes more than they owe will be paid the difference\u2026 out of the pockets of those who wrote less."
+    clip: {fileID: 8300000, guid: b7da2bdfee2fae340b13e6d4b77c5988, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: clerk_03
+    role: clerk
+    japanese: "\u4E00\u65E5\u3001\u4E00\u4E07\u5186\u3002\u5F53\u5E97\u306E\u76F8\u5834\u3067\u3054\u3056\u3044\u307E\u3059\u3002"
+    english: One day, ten thousand yen. That is the rate in this house.
+    clip: {fileID: 8300000, guid: 242eba1c42e94044799a23ea9822bd63, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: clerk_04
+    role: clerk
+    japanese: "\u5408\u3044\u307E\u305B\u3093\u306A\u3002\u2026\u2026\u53D6\u308A\u7ACB\u3066\u3092\u3002"
+    english: "It doesn't balance\u2026 Collect."
+    clip: {fileID: 8300000, guid: c990f53311769df41a1e4685f0569120, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: clerk_05
+    role: clerk
+    japanese: "\u6BCE\u5EA6\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3059\u3002"
+    english: Thank you for your custom.
+    clip: {fileID: 8300000, guid: d9895ac70f2962b4f9c2fc327c614107, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: clerk_06
+    role: clerk
+    japanese: "\u672C\u65E5\u306E\u5E33\u7C3F\u306F\u3001\u3053\u308C\u306B\u3066\u7DE0\u3081\u3055\u305B\u3066\u3044\u305F\u3060\u304D\u307E\u3059\u3002"
+    english: The books for tonight are now closed.
+    clip: {fileID: 8300000, guid: e80339fa38cd6264195bc5fa6bb2f23b, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: clerk_07
+    role: clerk
+    japanese: "\u6700\u5F8C\u306E\u7DE0\u3081\u3067\u3054\u3056\u3044\u307E\u3059\u3002"
+    english: This is the final reckoning.
+    clip: {fileID: 8300000, guid: 05a714aeba6d0854994f85db2e638790, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: clerk_08
+    role: clerk
+    japanese: "\u3082\u3046\u4E00\u5EA6\u3001\u304A\u66F8\u304D\u76F4\u3057\u3092\u3002"
+    english: Please write again.
+    clip: {fileID: 8300000, guid: 517bc86b33d0985458ab8f19de2bc10d, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: clerk_09
+    role: clerk
+    japanese: "\u5229\u606F\u3092\u4E00\u4E07\u5186\u305A\u3064\u3001\u9802\u6234\u3044\u305F\u3057\u307E\u3057\u305F\u3002"
+    english: "Interest of \xA510,000 has been added to every debt."
+    clip: {fileID: 8300000, guid: b5594e610de5aa44192708efef60d840, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: clerk_10
+    role: clerk
+    japanese: "\u3067\u306F\u3001\u7DE0\u3081\u3055\u305B\u3066\u3044\u305F\u3060\u304D\u307E\u3059\u3002"
+    english: Then I shall close the books.
+    clip: {fileID: 8300000, guid: 41e2e4cac5fc4964aad124ee3ee00fc2, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: clerk_11
+    role: clerk
+    japanese: "\u304A\u3084\u3001\u304A\u5F85\u3061\u306B\u306A\u308A\u307E\u3059\u304B\u3002"
+    english: "Ah \u2014 you wish to wait?"
+    clip: {fileID: 8300000, guid: 75674338193d08b4d91a1f2c1dcf5ef8, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_pa_00
+    role: station
+    japanese: "\u307E\u3082\u306A\u304F\u3001\u6700\u7D42\u96FB\u8ECA\u304C\u767A\u8ECA\u3044\u305F\u3057\u307E\u3059\u3002"
+    english: The last train will depart shortly.
+    clip: {fileID: 8300000, guid: 9c5b4cc1b6f653747b620acf9922380a, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_pa_01
+    role: station
+    japanese: "\u304A\u6025\u304E\u304F\u3060\u3055\u3044\u3002"
+    english: Please hurry.
+    clip: {fileID: 8300000, guid: dc99e23378615a547b46824837b62e54, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_00
+    role: guide
+    japanese: "\u3053\u3061\u3089\u306F\u3001\u591C\u9593\u653E\u9001\u3067\u3059\u3002"
+    english: This is the night broadcast.
+    clip: {fileID: 8300000, guid: 6b741fe4b7b5f434ca42da6fcb19f5db, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_01
+    role: guide
+    japanese: "\u8857\u306B\u6B8B\u3063\u3066\u3044\u308B\u7686\u3055\u307E\u306B\u3001\u304A\u77E5\u3089\u305B\u3044\u305F\u3057\u307E\u3059\u3002"
+    english: An announcement for everyone still left in the city.
+    clip: {fileID: 8300000, guid: f4c791ae0a51a5f4f811640aa40cad59, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_02
+    role: guide
+    japanese: "\u4ECA\u591C\u304B\u3089\u3001\u706F\u308A\u306E\u3068\u3082\u308B\u5EFA\u7269\u306F\u3001\u3059\u3079\u3066\u8A66\u7DF4\u306E\u5834\u3068\u306A\u308A\u307E\u3059\u3002"
+    english: From tonight, every building with a light on is a trial.
+    clip: {fileID: 8300000, guid: f3eb3fdecb5b09c45a715ec6cbc02767, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_03
+    role: guide
+    japanese: "\u8A66\u7DF4\u3092\u8D8A\u3048\u305F\u65B9\u306B\u306F\u3001\u7336\u4E88\u304C\u4E0E\u3048\u3089\u308C\u307E\u3059\u3002"
+    english: 'Those who clear a trial are given Grace: more days.'
+    clip: {fileID: 8300000, guid: 3b0eb0cf006dd514e9e57508cc03a89c, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_04
+    role: guide
+    japanese: "\u7336\u4E88\u304C\u5C3D\u304D\u305F\u65B9\u306E\u3082\u3068\u306B\u306F\u3001\u8D64\u3044\u5149\u304C\u307E\u3044\u308A\u307E\u3059\u3002"
+    english: When your Grace runs out, the red light will come for you.
+    clip: {fileID: 8300000, guid: 9fe294d4a1ad07d4b9109e043a270d98, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_05
+    role: guide
+    japanese: "\u7686\u3055\u307E\u306E\u7336\u4E88\u306F\u3001\u6B8B\u308A\u4E09\u65E5\u3067\u3059\u3002"
+    english: Each of you has three days of Grace.
+    clip: {fileID: 8300000, guid: 5930ebe8e6de03b4698dc93e3c9d569f, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_06
+    role: guide
+    japanese: "\u305D\u308C\u3067\u306F\u3001\u826F\u3044\u591C\u3092\u3002"
+    english: Have a good night.
+    clip: {fileID: 8300000, guid: d2f20bac8e851c441b155a3e06db4062, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_10
+    role: guide
+    japanese: "\u672C\u65E5\u3082\u3001\u706F\u308A\u306E\u3068\u3082\u308B\u5EFA\u7269\u306B\u306F\u8FD1\u3065\u304B\u306A\u3044\u3067\u304F\u3060\u3055\u3044\u3002\u65E5\u66AE\u308C\u307E\u3067\u306F\u3002"
+    english: Today, too, please stay away from lit buildings. Until dusk.
+    clip: {fileID: 8300000, guid: 0c75e99af69cee64886c5797c6fcec66, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_11
+    role: guide
+    japanese: "\u7336\u4E88\u306E\u5C11\u306A\u3044\u65B9\u306F\u3001\u4ECA\u591C\u3001\u5FC5\u305A\u706F\u308A\u3092\u9078\u3093\u3067\u304F\u3060\u3055\u3044\u3002"
+    english: If your Grace is low, be sure to choose a light tonight.
+    clip: {fileID: 8300000, guid: a7b05e358e418944490a5a57d19728bc, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_12
+    role: guide
+    japanese: "\u8D64\u3044\u5149\u3092\u898B\u304B\u3051\u3066\u3082\u3001\u8FD1\u3065\u304B\u306A\u3044\u3067\u304F\u3060\u3055\u3044\u3002"
+    english: If you see a red light, please do not approach it.
+    clip: {fileID: 8300000, guid: aad9e02278c81d64aa454dc06a6e26b1, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_13
+    role: guide
+    japanese: "\u7686\u3055\u307E\u306E\u5354\u529B\u306B\u3001\u611F\u8B1D\u3044\u305F\u3057\u307E\u3059\u3002"
+    english: Thank you for your cooperation.
+    clip: {fileID: 8300000, guid: 12e974b41ddddfa4db19a8d640cb2eeb, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_20
+    role: guide
+    japanese: "\u4ECA\u591C\u3001\u706F\u308A\u306F\u3068\u3082\u308A\u307E\u305B\u3093\u3002"
+    english: No lights tonight.
+    clip: {fileID: 8300000, guid: a2635d44cf763634984b06964fc29fdc, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_21
+    role: guide
+    japanese: "\u65E5\u66AE\u308C\u3067\u3059\u3002\u4ECA\u591C\u306E\u706F\u308A\u306F\u3001\u4E00\u3064\u3067\u3059\u3002"
+    english: Dusk. Tonight there is one light.
+    clip: {fileID: 8300000, guid: 6b1991dc6ed0cc248b14bd6ddd1b51b7, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_22
+    role: guide
+    japanese: "\u65E5\u66AE\u308C\u3067\u3059\u3002\u4ECA\u591C\u306E\u706F\u308A\u306F\u3001\u4E8C\u3064\u3067\u3059\u3002"
+    english: Dusk. Tonight there are 2 lights.
+    clip: {fileID: 8300000, guid: 92356e2ad4ccef043bb94c594fda76cf, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_23
+    role: guide
+    japanese: "\u65E5\u66AE\u308C\u3067\u3059\u3002\u4ECA\u591C\u306E\u706F\u308A\u306F\u3001\u4E09\u3064\u3067\u3059\u3002"
+    english: Dusk. Tonight there are 3 lights.
+    clip: {fileID: 8300000, guid: a704062242aa2d44699d5c1a8b2c4752, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_30
+    role: guide
+    japanese: "\u304A\u3081\u3067\u3068\u3046\u3054\u3056\u3044\u307E\u3059\u3002\u7336\u4E88\u304C\u4E00\u65E5\u3001\u52A0\u7B97\u3055\u308C\u307E\u3057\u305F\u3002"
+    english: Congratulations. One day of Grace has been added.
+    clip: {fileID: 8300000, guid: 80d4ad917a0bf0947995feb1aac2a8f0, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_31
+    role: guide
+    japanese: "\u304A\u3081\u3067\u3068\u3046\u3054\u3056\u3044\u307E\u3059\u3002\u7336\u4E88\u304C\u4E8C\u65E5\u3001\u52A0\u7B97\u3055\u308C\u307E\u3057\u305F\u3002"
+    english: Congratulations. 2 days of Grace have been added.
+    clip: {fileID: 8300000, guid: fe48886b2f2a5ca4f850395f10189b22, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_32
+    role: guide
+    japanese: "\u304A\u3081\u3067\u3068\u3046\u3054\u3056\u3044\u307E\u3059\u3002\u7336\u4E88\u304C\u4E09\u65E5\u3001\u52A0\u7B97\u3055\u308C\u307E\u3057\u305F\u3002"
+    english: Congratulations. 3 days of Grace have been added.
+    clip: {fileID: 8300000, guid: a9297584689596f45b858795c2f26752, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_33
+    role: guide
+    japanese: "\u6B8B\u5FF5\u3067\u3059\u3002"
+    english: How unfortunate.
+    clip: {fileID: 8300000, guid: ba7ef846f3008f7428e3176743e933ee, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: mall_00
+    role: mall
+    japanese: "\u3054\u6CE8\u6587\u3092\u3069\u3046\u305E\u3002"
+    english: Your order, please.
+    clip: {fileID: 8300000, guid: cd5aa4a1b6d308d46b04db8e628f2292, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: mall_01
+    role: mall
+    japanese: "\u304A\u624B\u5143\u306E\u7F36\u306E\u3001\u88CF\u9762\u3092\u3054\u78BA\u8A8D\u304F\u3060\u3055\u3044\u3002"
+    english: Please check the back of the can in your hand.
+    clip: {fileID: 8300000, guid: deee5fee7704c994fa6b5f02bc205f90, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: mall_02
+    role: mall
+    japanese: "\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3059\u3002"
+    english: Thank you.
+    clip: {fileID: 8300000, guid: bd8ce5deb65568e45bb335383d953511, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: mall_03
+    role: mall
+    japanese: "\u304A\u53D6\u308A\u9055\u3048\u306E\u306A\u3044\u3088\u3046\u3001\u3054\u6CE8\u610F\u304F\u3060\u3055\u3044\u3002"
+    english: Please take care not to pick the wrong item.
+    clip: {fileID: 8300000, guid: 7d626226746d7044d8205b0e994a4e02, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: mall_04
+    role: mall
+    japanese: "\u63DB\u6C17\u306F\u3001\u67F1\u306E\u975E\u5E38\u63DB\u6C17\u3092\u3054\u5229\u7528\u304F\u3060\u3055\u3044\u3002"
+    english: For ventilation, please use the emergency vent on the pillar.
+    clip: {fileID: 8300000, guid: 2da51808ec03e7e468b9724c181b14db, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: mall_05
+    role: mall
+    japanese: "\u304A\u91E3\u308A\u306E\u53D6\u308A\u5FD8\u308C\u306B\u3001\u3054\u6CE8\u610F\u304F\u3060\u3055\u3044\u3002"
+    english: Please don't forget your change.
+    clip: {fileID: 8300000, guid: 43ef8a6ce56d3f0478312819a107ec62, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: mall_06
+    role: mall
+    japanese: "\u9589\u5E97\u307E\u3067\u3001\u3042\u3068\u4E94\u5206\u3067\u3059\u3002"
+    english: Five minutes until closing.
+    clip: {fileID: 8300000, guid: 08416623f7edbde4fad11be0817b40f3, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: mall_07
+    role: mall
+    japanese: "\u9589\u5E97\u307E\u3067\u3001\u3042\u3068\u4E00\u5206\u3067\u3059\u3002"
+    english: One minute until closing.
+    clip: {fileID: 8300000, guid: 6b71579b88eabeb428de5684e1eb4e73, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: mall_08
+    role: mall
+    japanese: "\u307E\u3082\u306A\u304F\u9589\u5E97\u3044\u305F\u3057\u307E\u3059\u3002"
+    english: We will be closing shortly.
+    clip: {fileID: 8300000, guid: 7aee36bd1a54f0e4381321729a857862, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: mall_09
+    role: mall
+    japanese: "\u304A\u8CB7\u3044\u4E0A\u3052\u3001\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3057\u305F\u3002"
+    english: Thank you for your purchase.
+    clip: {fileID: 8300000, guid: 21b005a13f60bc8489316dd631a9b7e4, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: mall_10
+    role: mall
+    japanese: "\u9589\u5E97\u306E\u304A\u6642\u9593\u3067\u3059\u3002\u63DB\u6C17\u3092\u505C\u6B62\u3044\u305F\u3057\u307E\u3059\u3002"
+    english: It is closing time. The ventilation will now stop.
+    clip: {fileID: 8300000, guid: 6c19fcef4efe43e4f95f0c4396a1df82, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: mall_11
+    role: mall
+    japanese: "\u975E\u5E38\u63DB\u6C17\u3001\u4F5C\u52D5\u3057\u307E\u3059\u3002"
+    english: Emergency ventilation running.
+    clip: {fileID: 8300000, guid: 054f720a463ada547a210fee41922f11, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: mall_12
+    role: mall
+    japanese: "\u3054\u6CE8\u6587\u306F\u3001\u6B8B\u308A\u4E00\u672C\u3067\u3059\u3002"
+    english: One more item on your order.
+    clip: {fileID: 8300000, guid: 0e902715597f1c246adfd48b42c20c08, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_24
+    role: guide
+    japanese: "\u65E5\u66AE\u308C\u3067\u3059\u3002\u4ECA\u591C\u306E\u706F\u308A\u306F\u3001\u56DB\u3064\u3067\u3059\u3002"
+    english: Dusk. Tonight there are 4 lights.
+    clip: {fileID: 8300000, guid: bf095600bb2d40f4cbfb6d61854bd79c, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_25
+    role: guide
+    japanese: "\u65E5\u66AE\u308C\u3067\u3059\u3002\u4ECA\u591C\u306E\u706F\u308A\u306F\u3001\u4E94\u3064\u3067\u3059\u3002"
+    english: Dusk. Tonight there are 5 lights.
+    clip: {fileID: 8300000, guid: 437caa66649f65546832ad5fc9a48ad7, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_26
+    role: guide
+    japanese: "\u65E5\u66AE\u308C\u3067\u3059\u3002\u4ECA\u591C\u306E\u706F\u308A\u306F\u3001\u516D\u3064\u3067\u3059\u3002"
+    english: Dusk. Tonight there are 6 lights.
+    clip: {fileID: 8300000, guid: e6039f52e696c674ea8e8372bae223e9, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_34
+    role: guide
+    japanese: "\u304A\u3081\u3067\u3068\u3046\u3054\u3056\u3044\u307E\u3059\u3002\u7336\u4E88\u304C\u56DB\u65E5\u3001\u52A0\u7B97\u3055\u308C\u307E\u3057\u305F\u3002"
+    english: Congratulations. 4 days of Grace have been added.
+    clip: {fileID: 8300000, guid: ad2b6f09bc4b20f41aeb798e7ec111e2, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_35
+    role: guide
+    japanese: "\u304A\u3081\u3067\u3068\u3046\u3054\u3056\u3044\u307E\u3059\u3002\u7336\u4E88\u304C\u4E94\u65E5\u3001\u52A0\u7B97\u3055\u308C\u307E\u3057\u305F\u3002"
+    english: Congratulations. 5 days of Grace have been added.
+    clip: {fileID: 8300000, guid: a516eb3b7392312489c868c01cbba303, type: 3}
+    delay: 0.2
+    volume: 0.95
+  - id: story_bc_36
+    role: guide
+    japanese: "\u304A\u3081\u3067\u3068\u3046\u3054\u3056\u3044\u307E\u3059\u3002\u7336\u4E88\u304C\u516D\u65E5\u3001\u52A0\u7B97\u3055\u308C\u307E\u3057\u305F\u3002"
+    english: Congratulations. 6 days of Grace have been added.
+    clip: {fileID: 8300000, guid: 4a39ad051744c3441a23d8b88797d780, type: 3}
+    delay: 0.2
+    volume: 0.95
+  surfaces:
+  - surface: tatami
+    keywords:
+    - tatami
+    - "\u7573"
+  - surface: carpet
+    keywords:
+    - carpet
+    - rug
+    - zabuton
+    - runner
+  - surface: wood
+    keywords:
+    - wood
+    - plank
+    - timber
+    - floorboard
+    - engawa
+    - parquet
+  - surface: metal
+    keywords:
+    - metal
+    - steel
+    - iron
+    - grate
+    - grating
+    - checker
+    - galv
+    - alu
+    - tread
+    - catwalk
+    - manhole
+  - surface: puddle
+    keywords:
+    - puddle
+    - water
+  - surface: train
+    keywords:
+    - trainfloor
+    - train_floor
+    - carfloor
+  - surface: asphalt
+    keywords:
+    - asphalt
+    - road
+    - street
+    - tarmac
+  - surface: concrete
+    keywords:
+    - concrete
+    - cement
+    - slab
+    - pavement
+    - tile
+    - stone
+    - deck
